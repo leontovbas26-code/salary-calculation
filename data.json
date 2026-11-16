@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "owner": "Мама",
+  "employees": [
+    { "id": "e1", "name": "Алина", "point": "wb", "rate": 200 },
+    { "id": "e2", "name": "Алиса", "point": "wb", "rate": 200 },
+    { "id": "e3", "name": "Лера", "point": "ozon", "rate": 200 },
+    { "id": "e4", "name": "Анна", "point": "ozon", "rate": 200 }
+  ],
+  "shifts": [],
+  "updatedAt": null
+}

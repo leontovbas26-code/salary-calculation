@@ -1,0 +1,782 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#065f46" />
+<title>Зарплата сотрудников ПВЗ — Ozon и Wildberries</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎄%3C/text%3E%3C/svg%3E" />
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f1f5f4;color:#0f172a;-webkit-font-smoothing:antialiased;line-height:1.45}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+.num{font-variant-numeric:tabular-nums}
+.cap{text-transform:capitalize}
+
+/* ---------- Шапка ---------- */
+.hero{position:relative;overflow:hidden;color:#fff;background:linear-gradient(135deg,#064e3b 0%,#065f46 50%,#0f766e 100%)}
+#snow{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.flake{position:absolute;top:0;color:#fff;opacity:0;animation:fall linear infinite;user-select:none}
+@keyframes fall{0%{transform:translate(0,-10%);opacity:0}10%{opacity:.9}100%{transform:translate(24px,320px);opacity:0}}
+.wrap{position:relative;max-width:1000px;margin:0 auto;padding:0 16px}
+.hero .wrap{padding-top:32px;padding-bottom:56px}
+.eyebrow{margin:0;color:#a7f3d0;font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+#greet{margin-top:8px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1,.h1{margin:0;font-size:clamp(26px,5vw,38px);font-weight:800;line-height:1.15}
+.icon-btn{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.15);color:#fff;transition:.15s}
+.icon-btn:hover{background:rgba(255,255,255,.28)}
+.name-input{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:12px;padding:2px 12px;width:min(260px,70vw);outline:2px solid rgba(255,255,255,.45)}
+.chips{margin-top:24px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.chip{background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(6px);border-radius:16px;padding:10px 16px;font-size:15px}
+.chip.btn-chip{color:#fff;font-weight:600;transition:.15s}
+.chip.btn-chip:hover{background:rgba(255,255,255,.25)}
+.chip.warn{background:#fef3c7;border-color:#fcd34d;color:#78350f}
+.chip.err{background:#ffe4e6;border-color:#fda4af;color:#9f1239}
+.selectbox{position:relative;margin-left:auto}
+.selectbox::after{content:"▾";position:absolute;right:16px;top:50%;transform:translateY(-50%);color:#64748b;pointer-events:none;font-size:14px}
+.selectbox select{appearance:none;-webkit-appearance:none;width:250px;background:#fff;color:#0f172a;font-weight:600;border:0;border-radius:16px;padding:10px 40px 10px 16px;outline:none;cursor:pointer}
+.selectbox select:focus{box-shadow:0 0 0 4px rgba(255,255,255,.4)}
+@media(max-width:640px){.selectbox{margin-left:0;width:100%}.selectbox select{width:100%}}
+
+/* ---------- Основное ---------- */
+main.wrap{margin-top:-32px;padding-bottom:60px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:640px){.cards{grid-template-columns:1fr;gap:12px}}
+.card{background:#fff;border-radius:20px;padding:20px;box-shadow:0 10px 25px -8px rgba(6,78,59,.12);border:1px solid #eef2f1}
+.card small{display:block;color:#64748b;font-size:14px}
+.card b{display:block;margin-top:4px;font-size:28px;font-weight:800}
+.card b.green{color:#047857}
+.banner{margin-bottom:16px;border-radius:16px;padding:14px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:14px}
+.banner.warn{background:#fffbeb;border:1px solid #fcd34d;color:#78350f}
+.banner.err{background:#fff1f2;border:1px solid #fda4af;color:#9f1239}
+.banner .btn{padding:8px 16px;font-size:14px}
+
+.panel{margin-top:24px;background:#fff;border-radius:24px;box-shadow:0 10px 25px -8px rgba(6,78,59,.12);border:1px solid #eef2f1;overflow:hidden}
+.panel-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:16px 24px;border-bottom:1px solid #f1f5f9}
+.panel-head h2{margin:0;font-size:18px}
+.month{display:flex;align-items:center;gap:4px;background:#f1f5f9;border-radius:999px;padding:4px}
+.month button{width:36px;height:36px;border-radius:50%;font-size:18px}
+.month button:hover{background:#fff}
+.month span{min-width:140px;text-align:center;font-size:14px;font-weight:600}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;text-align:left;min-width:560px}
+th{background:#f8fafc;color:#64748b;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:12px;font-weight:600}
+td{padding:14px 12px}
+th:first-child,td:first-child{padding-left:24px}
+th:last-child,td:last-child{padding-right:24px}
+.r{text-align:right}
+tbody tr.row{border-top:1px solid #f1f5f9;cursor:pointer;transition:.15s}
+tbody tr.row:hover{background:rgba(236,253,245,.7)}
+.arrow{display:inline-block;margin-right:8px;color:#94a3b8;transition:transform .15s}
+.open .arrow{transform:rotate(90deg)}
+.name{font-weight:600;white-space:nowrap}
+.sal{font-weight:700;color:#047857;white-space:nowrap}
+tfoot td{border-top:2px solid #e2e8f0;background:#f8fafc;font-weight:700}
+.badge{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700}
+.badge i{width:8px;height:8px;border-radius:50%}
+.badge.wb{background:#fae8ff;color:#a21caf}.badge.wb i{background:#c026d3}
+.badge.ozon{background:#dbeafe;color:#1d4ed8}.badge.ozon i{background:#2563eb}
+.rate-cell{white-space:nowrap}
+.rate-input{width:76px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:8px;padding:6px 8px;font-size:14px;outline:none}
+.rate-input:focus{border-color:#047857;background:#fff}
+.details td{background:rgba(248,250,252,.8);padding:16px 24px}
+.shifts{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(max-width:640px){.shifts{grid-template-columns:1fr}}
+.shifts li{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 16px;font-size:14px}
+.shifts li p{margin:0}.shifts li .muted{color:#64748b}
+.del{width:32px;height:32px;flex:none;border-radius:50%;color:#94a3b8}
+.del:hover{background:#fff1f2;color:#e11d48}
+.empty{padding:56px 24px;text-align:center;color:#64748b}
+.empty .big{font-size:40px}
+.note{margin:0;padding:12px 24px;font-size:12px;color:#94a3b8;border-top:1px solid #f1f5f9}
+
+.actions-row{margin-top:24px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:640px){.actions-row{grid-template-columns:1fr}.actions-row .b-add{order:-1}}
+.btn{border-radius:999px;padding:14px 24px;font-weight:600;font-size:16px;transition:.15s;text-align:center}
+.btn.primary{background:#047857;color:#fff;box-shadow:0 8px 18px -6px rgba(6,78,59,.45)}
+.btn.primary:hover{background:#065f46}
+.btn.outline{background:#fff;box-shadow:inset 0 0 0 2px #047857;color:#065f46}
+.btn.outline:hover{background:#ecfdf5}
+.btn.danger-outline{background:#fff;box-shadow:inset 0 0 0 2px #fda4af;color:#be123c}
+.btn.danger-outline:hover{background:#fff1f2}
+.btn.danger{background:#e11d48;color:#fff}.btn.danger:hover{background:#be123c}
+.btn.gray{background:#f1f5f9}.btn.gray:hover{background:#e2e8f0}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.foot{margin-top:40px;text-align:center;font-size:14px;color:#94a3b8}
+
+/* ---------- Окна ---------- */
+.overlay{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.5);backdrop-filter:blur(4px);padding:16px;overflow-y:auto}
+.modal{width:100%;max-width:460px;margin:auto;background:#fff;border-radius:24px;box-shadow:0 25px 50px -12px rgba(0,0,0,.4);padding:24px}
+@media(max-width:640px){.overlay{align-items:flex-end;padding:0}.modal{border-radius:24px 24px 0 0;max-height:94vh;overflow-y:auto}}
+.pop{animation:pop .2s ease-out}
+@keyframes pop{from{transform:translateY(16px) scale(.98);opacity:0}to{transform:none;opacity:1}}
+.modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.modal-head h2{margin:0;font-size:20px}
+.x{width:36px;height:36px;border-radius:50%;background:#f1f5f9;color:#64748b}
+.x:hover{background:#e2e8f0}
+.field{display:block;margin-bottom:16px}
+.field>span{display:block;font-size:14px;font-weight:500;color:#475569;margin-bottom:6px}
+.inp{width:100%;border:1px solid #cbd5e1;background:#fff;border-radius:12px;padding:12px 16px;font-size:16px;outline:none;transition:.15s}
+.inp:focus{border-color:#047857;box-shadow:0 0 0 4px #d1fae5}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.preview{display:flex;align-items:center;justify-content:space-between;background:#ecfdf5;border:1px solid #d1fae5;border-radius:16px;padding:12px 16px}
+.preview span{font-size:14px;color:#064e3b}.preview b{font-size:20px;font-weight:800;color:#047857}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:24px}
+.warnbox{background:#fff1f2;color:#be123c;border-radius:12px;padding:12px;font-size:14px;margin-top:4px}
+.hint{font-size:14px;color:#475569;margin:0 0 12px}
+details{font-size:14px;color:#334155;background:#f8fafc;border-radius:12px;padding:10px 14px;margin-bottom:16px}
+summary{cursor:pointer;font-weight:600}
+details ol{margin:8px 0 0;padding-left:20px}details li{margin-bottom:4px}
+code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
+.errmsg{color:#be123c;font-size:14px;margin-top:8px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0f172a;color:#fff;border-radius:999px;padding:12px 20px;font-size:14px;z-index:100;box-shadow:0 10px 25px rgba(0,0,0,.3);animation:pop .2s ease-out;max-width:90vw;text-align:center}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div id="snow" aria-hidden="true"></div>
+  <div class="wrap">
+    <p class="eyebrow">🎄 Учёт зарплаты · Ozon и Wildberries</p>
+    <div id="greet"></div>
+    <div class="chips">
+      <div class="chip cap" id="date"></div>
+      <div class="chip num" id="clock" style="font-weight:600"></div>
+      <span id="sync-slot"></span>
+      <div class="selectbox">
+        <select id="filter" aria-label="Выбор пункта">
+          <option value="all">Все пункты</option>
+          <option value="wb">Wildberries (WB)</option>
+          <option value="ozon">Ozon</option>
+        </select>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="banner-slot"></div>
+  <div id="main"></div>
+  <p class="foot">С Новым годом! 🎁</p>
+</main>
+
+<div id="modal-root"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =====================================================
+     Настройки и вспомогательные функции
+     ===================================================== */
+  var DEFAULT_RATE = 200;
+  var LS_DATA = 'pvz-data-v2';
+  var LS_CFG = 'pvz-github-cfg';
+  var POINTS = {
+    wb:   { label: 'Wildberries', short: 'WB' },
+    ozon: { label: 'Ozon',        short: 'OZON' }
+  };
+
+  function $(s, r) { return (r || document).querySelector(s); }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function todayISO() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function monthOf(iso) { return iso.slice(0, 7); }
+  function shiftMonth(ym, delta) {
+    var p = ym.split('-').map(Number);
+    var d = new Date(p[0], p[1] - 1 + delta, 1);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1);
+  }
+  function monthLabel(ym) {
+    var p = ym.split('-').map(Number);
+    var s = new Date(p[0], p[1] - 1, 1).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }).replace(' г.', '');
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  function shortDate(iso) {
+    var p = iso.split('-').map(Number);
+    return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', weekday: 'short' });
+  }
+  function shiftMinutes(a, b) {
+    if (!a || !b) return 0;
+    var s = a.split(':').map(Number), e = b.split(':').map(Number);
+    var d = e[0] * 60 + e[1] - (s[0] * 60 + s[1]);
+    if (d <= 0) d += 1440; // смена через полночь
+    return d;
+  }
+  function fmtDur(min) {
+    var h = Math.floor(min / 60), m = Math.round(min % 60);
+    if (!h) return m + ' мин';
+    if (!m) return h + ' ч';
+    return h + ' ч ' + m + ' мин';
+  }
+  function pay(min, rate) { return Math.round(min / 60 * rate); }
+  function money(n) { return new Intl.NumberFormat('ru-RU').format(n) + '\u00a0₽'; }
+
+  function toB64(str) {
+    var bytes = new TextEncoder().encode(str), bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+  function fromB64(b64) {
+    var bin = atob(b64.replace(/\s/g, '')), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  /* =====================================================
+     Данные
+     ===================================================== */
+  function seed() {
+    return {
+      version: 1,
+      owner: 'Мама',
+      employees: [
+        { id: 'e1', name: 'Алина', point: 'wb',   rate: DEFAULT_RATE },
+        { id: 'e2', name: 'Алиса', point: 'wb',   rate: DEFAULT_RATE },
+        { id: 'e3', name: 'Лера',  point: 'ozon', rate: DEFAULT_RATE },
+        { id: 'e4', name: 'Анна',  point: 'ozon', rate: DEFAULT_RATE }
+      ],
+      shifts: [],
+      updatedAt: null
+    };
+  }
+  function normalize(d) {
+    d = d && typeof d === 'object' ? d : {};
+    return {
+      version: 1,
+      owner: (d.owner && String(d.owner).trim()) || 'Мама',
+      employees: Array.isArray(d.employees) ? d.employees : [],
+      shifts: Array.isArray(d.shifts) ? d.shifts : [],
+      updatedAt: d.updatedAt || null
+    };
+  }
+  function sameData(a, b) {
+    return JSON.stringify([a.owner, a.employees, a.shifts]) === JSON.stringify([b.owner, b.employees, b.shifts]);
+  }
+  function loadLocal() {
+    try { var raw = localStorage.getItem(LS_DATA); if (raw) return normalize(JSON.parse(raw)); } catch (e) {}
+    return null;
+  }
+  function saveLocal() { try { localStorage.setItem(LS_DATA, JSON.stringify(data)); } catch (e) {} }
+
+  var hadLocal = !!loadLocal();
+  var data = loadLocal() || seed();
+  var view = { filter: 'all', month: monthOf(todayISO()), expanded: null, editingName: false };
+
+  /* =====================================================
+     Подключение к GitHub (база данных = data.json в репозитории)
+     ===================================================== */
+  function detectRepo() {
+    var h = location.hostname;
+    if (/\.github\.io$/i.test(h)) {
+      var owner = h.split('.')[0];
+      var first = location.pathname.split('/').filter(Boolean)[0];
+      var repo = first && !/\.html?$/i.test(first) ? first : owner + '.github.io';
+      return { owner: owner, repo: repo };
+    }
+    return { owner: '', repo: '' };
+  }
+  function loadCfg() {
+    var saved = {};
+    try { saved = JSON.parse(localStorage.getItem(LS_CFG) || '{}') || {}; } catch (e) {}
+    var det = detectRepo();
+    return {
+      token: saved.token || '',
+      owner: saved.owner || det.owner,
+      repo: saved.repo || det.repo,
+      branch: saved.branch || '',
+      path: 'data.json'
+    };
+  }
+  function saveCfg() {
+    try { localStorage.setItem(LS_CFG, JSON.stringify({ token: cfg.token, owner: cfg.owner, repo: cfg.repo, branch: cfg.branch })); } catch (e) {}
+  }
+  var cfg = loadCfg();
+  var sha = null;
+  function connected() { return !!(cfg.token && cfg.owner && cfg.repo); }
+
+  function HttpErr(status, message) { this.status = status; this.message = message; }
+  function errText(e) {
+    if (!e) return 'Неизвестная ошибка';
+    if (e.status === 401) return 'Токен не подходит или срок его действия закончился.';
+    if (e.status === 403) return 'Нет прав записи в репозиторий (у токена должно быть Contents: Read and write) или исчерпан лимит запросов.';
+    if (e.status === 404) return 'Репозиторий или файл не найден (проверьте название и доступ токена).';
+    if (e instanceof TypeError) return 'Нет соединения с интернетом.';
+    return e.message || 'Неизвестная ошибка';
+  }
+  function headers(json) {
+    var h = { 'Authorization': 'Bearer ' + cfg.token, 'Accept': 'application/vnd.github+json' };
+    if (json) h['Content-Type'] = 'application/json';
+    return h;
+  }
+  function fileUrl() {
+    return 'https://api.github.com/repos/' + encodeURIComponent(cfg.owner) + '/' + encodeURIComponent(cfg.repo) + '/contents/' + cfg.path;
+  }
+  function refQuery() { return cfg.branch ? 'ref=' + encodeURIComponent(cfg.branch) + '&' : ''; }
+
+  function ghGet() {
+    return fetch(fileUrl() + '?' + refQuery() + 't=' + Date.now(), { headers: headers(false), cache: 'no-store' })
+      .then(function (r) {
+        if (r.status === 404) return { missing: true };
+        if (!r.ok) throw new HttpErr(r.status, 'GitHub: ошибка ' + r.status);
+        return r.json().then(function (j) {
+          return { sha: j.sha, data: JSON.parse(fromB64(j.content)) };
+        });
+      });
+  }
+  function ghPutOnce(text) {
+    var body = { message: 'Обновление данных ' + new Date().toLocaleString('ru-RU'), content: toB64(text) };
+    if (cfg.branch) body.branch = cfg.branch;
+    if (sha) body.sha = sha;
+    return fetch(fileUrl(), { method: 'PUT', headers: headers(true), body: JSON.stringify(body) })
+      .then(function (r) {
+        if (!r.ok) throw new HttpErr(r.status, 'GitHub: ошибка ' + r.status);
+        return r.json();
+      })
+      .then(function (j) { sha = j.content.sha; });
+  }
+  function ghPut(text) {
+    return ghPutOnce(text).catch(function (e) {
+      // sha устарел (409/422) — берём свежий и пробуем ещё раз
+      if (e.status === 409 || e.status === 422) {
+        return ghGet().then(function (g) {
+          sha = g.missing ? null : g.sha;
+          return ghPutOnce(text);
+        });
+      }
+      throw e;
+    });
+  }
+
+  /* ----- Очередь сохранения ----- */
+  var saving = false, dirty = false, saveTimer = null;
+  var sync = { status: 'local', msg: '' };
+
+  function setSync(status, msg) { sync = { status: status, msg: msg || '' }; renderSync(); }
+
+  function markChanged() {
+    data.updatedAt = new Date().toISOString();
+    saveLocal();
+    if (!connected()) { setSync('local'); return; }
+    dirty = true;
+    setSync('pending');
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flush, 1000);
+  }
+  function flush() {
+    if (saving || !dirty) return Promise.resolve();
+    saving = true; dirty = false;
+    setSync('saving');
+    var text = JSON.stringify(data, null, 2);
+    return ghPut(text).then(function () {
+      saving = false;
+      if (dirty) return flush();
+      setSync('saved');
+    }).catch(function (e) {
+      saving = false; dirty = true;
+      setSync('error', errText(e));
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(flush, 20000);
+    });
+  }
+  window.addEventListener('beforeunload', function (e) {
+    if (dirty || saving) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  /* ----- Загрузка при старте и при возврате на вкладку ----- */
+  function initialLoad() {
+    if (!connected()) {
+      setSync('local');
+      if (!hadLocal) {
+        // Публичный просмотр: подтянем data.json, лежащий рядом с сайтом
+        fetch('data.json?t=' + Date.now(), { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (j) { if (j && !hadLocal) { data = normalize(j); saveLocal(); render(); } })
+          .catch(function () {});
+      }
+      return;
+    }
+    setSync('loading');
+    ghGet().then(function (g) {
+      if (g.missing) { sha = null; dirty = true; return flush(); }
+      sha = g.sha; data = normalize(g.data); saveLocal(); render(); setSync('saved');
+    }).catch(function (e) { setSync('error', errText(e)); });
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible' || !connected() || dirty || saving) return;
+    ghGet().then(function (g) {
+      if (g.missing || g.sha === sha || dirty || saving) return;
+      sha = g.sha; data = normalize(g.data); saveLocal(); render(); setSync('saved');
+    }).catch(function () {});
+  });
+
+  /* =====================================================
+     Отрисовка
+     ===================================================== */
+  function pointBadge(p) {
+    return '<span class="badge ' + p + '"><i></i>' + POINTS[p].short + '</span>';
+  }
+
+  function renderGreeting() {
+    var g = $('#greet');
+    if (view.editingName) {
+      g.innerHTML = '<span class="h1">Здравствуйте,</span><input id="owner-input" class="h1 name-input" maxlength="30" value="' + esc(data.owner) + '">';
+      var i = $('#owner-input'); i.focus(); i.select();
+    } else {
+      g.innerHTML = '<h1>Здравствуйте, ' + esc(data.owner) + '!</h1><button class="icon-btn" data-act="edit-name" title="Изменить имя">✎</button>';
+    }
+  }
+
+  function renderSync() {
+    var chip = '', banner = '';
+    switch (sync.status) {
+      case 'local':
+        chip = '<button class="chip btn-chip warn" data-act="settings" title="Подключить хранилище">💾 Только на этом устройстве</button>';
+        banner = '<div class="banner warn"><span>💾 Сейчас данные хранятся только в этом браузере и не появятся на других устройствах. Подключите репозиторий GitHub — тогда всё будет сохраняться в файл <b>data.json</b>.</span><button class="btn primary" data-act="settings">Подключить</button></div>';
+        break;
+      case 'loading': chip = '<span class="chip">⏳ Загрузка…</span>'; break;
+      case 'pending':
+      case 'saving':  chip = '<button class="chip btn-chip" data-act="settings">⏳ Сохранение…</button>'; break;
+      case 'saved':   chip = '<button class="chip btn-chip" data-act="settings" title="Данные записаны в data.json в репозитории">✅ Сохранено в репозитории</button>'; break;
+      case 'error':
+        chip = '<button class="chip btn-chip err" data-act="settings">⚠ Не сохранилось</button>';
+        banner = '<div class="banner err"><span>⚠ Не удалось сохранить в репозиторий: ' + esc(sync.msg) + ' Данные пока сохранены на этом устройстве, сайт попробует ещё раз.</span><button class="btn primary" data-act="settings">Настройки</button></div>';
+        break;
+    }
+    $('#sync-slot').innerHTML = chip;
+    $('#banner-slot').innerHTML = banner;
+  }
+
+  function computeRows() {
+    return data.employees
+      .filter(function (e) { return view.filter === 'all' || e.point === view.filter; })
+      .map(function (e) {
+        var list = data.shifts
+          .filter(function (s) { return s.employeeId === e.id && monthOf(s.date) === view.month; })
+          .sort(function (a, b) { return (a.date + a.start).localeCompare(b.date + b.start); });
+        var minutes = list.reduce(function (sum, s) { return sum + shiftMinutes(s.start, s.end); }, 0);
+        return { e: e, list: list, minutes: minutes, salary: pay(minutes, e.rate) };
+      });
+  }
+
+  function render() {
+    renderGreeting();
+    $('#filter').value = view.filter;
+    var rows = computeRows();
+    var totalMin = 0, totalSal = 0, totalShifts = 0;
+    rows.forEach(function (r) { totalMin += r.minutes; totalSal += r.salary; totalShifts += r.list.length; });
+
+    var body = '';
+    rows.forEach(function (r) {
+      var e = r.e, open = view.expanded === e.id;
+      body += '<tr class="row' + (open ? ' open' : '') + '" data-act="toggle" data-id="' + esc(e.id) + '">' +
+        '<td class="name"><span class="arrow">▸</span>' + esc(e.name) + '</td>' +
+        '<td>' + pointBadge(e.point) + '</td>' +
+        '<td class="rate-cell"><input class="rate-input" type="number" min="0" data-id="' + esc(e.id) + '" value="' + (e.rate || '') + '" placeholder="0" aria-label="Ставка в час: ' + esc(e.name) + '"> <span style="color:#64748b;font-size:14px">₽</span></td>' +
+        '<td class="r" style="white-space:nowrap;color:#334155">' + (r.minutes ? fmtDur(r.minutes) : '—') + '</td>' +
+        '<td class="r sal num">' + money(r.salary) + '</td></tr>';
+      if (open) {
+        var items = r.list.length ? '<ul class="shifts">' + r.list.map(function (s) {
+          var m = shiftMinutes(s.start, s.end);
+          return '<li><div><p class="cap" style="font-weight:600">' + esc(shortDate(s.date)) + '</p>' +
+            '<p class="muted">' + esc(s.start) + '–' + esc(s.end) + ' · ' + fmtDur(m) + ' · ' + money(pay(m, e.rate)) + '</p></div>' +
+            '<button class="del" data-act="del-shift" data-id="' + esc(s.id) + '" title="Удалить смену">✕</button></li>';
+        }).join('') + '</ul>' : '<span style="color:#64748b;font-size:14px">За этот месяц смен нет.</span>';
+        body += '<tr class="details"><td colspan="5">' + items + '</td></tr>';
+      }
+    });
+
+    var table = rows.length ? '<div class="scroll"><table><thead><tr><th>Сотрудник</th><th>Пункт</th><th>З/П в час</th><th class="r">Часы</th><th class="r">Зарплата</th></tr></thead>' +
+      '<tbody>' + body + '</tbody>' +
+      '<tfoot><tr><td colspan="3">Итого</td><td class="r" style="white-space:nowrap">' + (totalMin ? fmtDur(totalMin) : '—') + '</td><td class="r num" style="color:#047857;white-space:nowrap">' + money(totalSal) + '</td></tr></tfoot></table></div>'
+      : '<div class="empty"><div class="big">👥</div><p>В этом пункте пока нет сотрудников.</p><p style="font-size:14px">Нажмите «Добавить сотрудника» ниже.</p></div>';
+
+    var noEmp = data.employees.length === 0 ? ' disabled' : '';
+    $('#main').innerHTML =
+      '<div class="cards">' +
+        '<div class="card"><small>К выплате за месяц</small><b class="green num">' + money(totalSal) + '</b></div>' +
+        '<div class="card"><small>Отработано</small><b>' + (totalMin ? fmtDur(totalMin) : '—') + '</b></div>' +
+        '<div class="card"><small>Смен записано</small><b>' + totalShifts + '</b></div>' +
+      '</div>' +
+      '<section class="panel">' +
+        '<div class="panel-head"><h2>Зарплата сотрудников</h2>' +
+          '<div class="month"><button data-act="prev" aria-label="Предыдущий месяц">‹</button><span>' + esc(monthLabel(view.month)) + '</span><button data-act="next" aria-label="Следующий месяц">›</button></div></div>' +
+        table +
+        '<p class="note">Нажмите на строку сотрудника, чтобы увидеть его смены. Ставку в час можно менять прямо в таблице.</p>' +
+      '</section>' +
+      '<div class="actions-row">' +
+        '<button class="btn outline" data-act="add-emp">Добавить сотрудника</button>' +
+        '<button class="btn danger-outline" data-act="del-emp"' + noEmp + '>Удалить сотрудника</button>' +
+        '<button class="btn primary b-add" data-act="add-shift"' + noEmp + '>＋ Добавить з/п</button>' +
+      '</div>';
+    renderSync();
+  }
+
+  function commit() { markChanged(); render(); }
+
+  /* =====================================================
+     Окна
+     ===================================================== */
+  var modalEl = null;
+  function openModal(title, html) {
+    closeModal();
+    var el = document.createElement('div');
+    el.className = 'overlay';
+    el.innerHTML = '<div class="modal pop"><div class="modal-head"><h2>' + esc(title) + '</h2><button class="x" data-close aria-label="Закрыть">✕</button></div>' + html + '</div>';
+    el.addEventListener('mousedown', function (e) { if (e.target === el) closeModal(); });
+    el.querySelector('[data-close]').addEventListener('click', closeModal);
+    $('#modal-root').appendChild(el);
+    modalEl = el;
+    document.body.style.overflow = 'hidden';
+    return el;
+  }
+  function closeModal() {
+    if (modalEl) { modalEl.remove(); modalEl = null; document.body.style.overflow = ''; }
+  }
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModal(); });
+
+  function toast(text) {
+    var t = document.createElement('div');
+    t.className = 'toast'; t.textContent = text;
+    document.body.appendChild(t);
+    setTimeout(function () { t.remove(); }, 3500);
+  }
+
+  function dlgAddEmployee() {
+    var el = openModal('Добавить сотрудника',
+      '<form id="f">' +
+      '<label class="field"><span>Пункт выдачи</span><select name="point" class="inp"><option value="wb">Wildberries (WB)</option><option value="ozon">Ozon</option></select></label>' +
+      '<label class="field"><span>Имя сотрудника</span><input name="ename" class="inp" placeholder="Например, Мария" autocomplete="off" required></label>' +
+      '<label class="field"><span>Ставка в час, ₽</span><input name="rate" type="number" min="0" class="inp" value="' + DEFAULT_RATE + '"></label>' +
+      '<div class="actions"><button class="btn primary" type="submit">Добавить сотрудника</button></div></form>');
+    var f = $('#f', el);
+    f.elements.point.value = view.filter === 'all' ? 'wb' : view.filter;
+    f.elements.ename.focus();
+    f.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var name = f.elements.ename.value.trim();
+      if (!name) return;
+      data.employees.push({ id: uid(), name: name, point: f.elements.point.value, rate: Math.max(0, Number(f.elements.rate.value) || 0) });
+      closeModal(); commit();
+    });
+  }
+
+  function dlgDeleteEmployee() {
+    var opts = data.employees.map(function (e) {
+      return '<option value="' + esc(e.id) + '">' + esc(e.name) + ' — ' + POINTS[e.point].short + '</option>';
+    }).join('');
+    var el = openModal('Удалить сотрудника',
+      '<label class="field"><span>Выберите сотрудника</span><select id="sel" class="inp">' + opts + '</select></label>' +
+      '<div id="warn"></div>' +
+      '<div class="actions"><button class="btn gray" data-close2>Отмена</button><button class="btn danger" id="go">Удалить</button></div>');
+    var confirmed = false, sel = $('#sel', el), go = $('#go', el), warn = $('#warn', el);
+    $('[data-close2]', el).addEventListener('click', closeModal);
+    sel.addEventListener('change', function () { confirmed = false; warn.innerHTML = ''; go.textContent = 'Удалить'; });
+    go.addEventListener('click', function () {
+      var emp = data.employees.filter(function (e) { return e.id === sel.value; })[0];
+      if (!emp) return;
+      if (!confirmed) {
+        var n = data.shifts.filter(function (s) { return s.employeeId === emp.id; }).length;
+        warn.innerHTML = '<div class="warnbox">Точно удалить «' + esc(emp.name) + '»? Вместе с сотрудником удалятся все записанные смены (' + n + '). Отменить это нельзя.</div>';
+        go.textContent = 'Да, удалить';
+        confirmed = true;
+        return;
+      }
+      data.employees = data.employees.filter(function (e) { return e.id !== emp.id; });
+      data.shifts = data.shifts.filter(function (s) { return s.employeeId !== emp.id; });
+      if (view.expanded === emp.id) view.expanded = null;
+      closeModal(); commit();
+    });
+  }
+
+  function dlgAddShift() {
+    var byPoint = function (p) { return data.employees.filter(function (e) { return e.point === p; }); };
+    var groups = ['wb', 'ozon'].map(function (p) {
+      var list = byPoint(p);
+      if (!list.length) return '';
+      return '<optgroup label="' + POINTS[p].label + '">' + list.map(function (e) {
+        return '<option value="' + esc(e.id) + '">' + esc(e.name) + '</option>';
+      }).join('') + '</optgroup>';
+    }).join('');
+    var el = openModal('Добавить з/п',
+      '<form id="f">' +
+      '<label class="field"><span>Сотрудник</span><select name="emp" class="inp">' + groups + '</select></label>' +
+      '<label class="field"><span>Дата смены</span><input name="date" type="date" class="inp" required></label>' +
+      '<div class="grid2"><label class="field"><span>Время работы: с</span><input name="start" type="time" class="inp" value="09:00" required></label>' +
+      '<label class="field"><span>до</span><input name="end" type="time" class="inp" value="21:00" required></label></div>' +
+      '<div class="preview"><span id="pv-l"></span><b class="num" id="pv-r"></b></div>' +
+      '<div class="actions"><button class="btn primary" type="submit">Добавить з/п</button></div></form>');
+    var f = $('#f', el), E = f.elements;
+    E.date.value = todayISO();
+    var first = data.employees.filter(function (e) { return view.filter === 'all' || e.point === view.filter; })[0] || data.employees[0];
+    if (first) E.emp.value = first.id;
+    function upd() {
+      var emp = data.employees.filter(function (e) { return e.id === E.emp.value; })[0];
+      var m = shiftMinutes(E.start.value, E.end.value);
+      $('#pv-l', el).textContent = fmtDur(m) + (emp ? ' × ' + emp.rate + ' ₽/ч' : '');
+      $('#pv-r', el).textContent = money(emp ? pay(m, emp.rate) : 0);
+    }
+    f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
+    f.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      if (!E.emp.value || !E.date.value || !E.start.value || !E.end.value) return;
+      data.shifts.push({ id: uid(), employeeId: E.emp.value, date: E.date.value, start: E.start.value, end: E.end.value });
+      view.month = monthOf(E.date.value);
+      view.expanded = E.emp.value;
+      closeModal(); commit();
+    });
+  }
+
+  function dlgSettings() {
+    var st = connected() ? '<p class="hint" style="color:#047857;font-weight:600">✅ Подключено: ' + esc(cfg.owner) + '/' + esc(cfg.repo) + '</p>' : '';
+    var el = openModal('Хранилище данных',
+      '<p class="hint">Все данные (сотрудники и смены) записываются в файл <code>data.json</code> в вашем репозитории на GitHub. Для этого сайту нужен «ключ доступа» — токен. Он хранится только в этом браузере.</p>' + st +
+      '<details><summary>Как получить токен (один раз)</summary><ol>' +
+      '<li>Зайдите на github.com → ваше фото → <b>Settings</b> → <b>Developer settings</b> → <b>Personal access tokens</b> → <b>Fine-grained tokens</b> → <b>Generate new token</b>.</li>' +
+      '<li><b>Repository access</b> → Only select repositories → выберите репозиторий с этим сайтом.</li>' +
+      '<li><b>Permissions</b> → Repository permissions → <b>Contents</b> → <b>Read and write</b>.</li>' +
+      '<li>Срок действия выберите максимальный. Нажмите <b>Generate token</b>, скопируйте токен (начинается с <code>github_pat_</code>) и вставьте ниже.</li></ol></details>' +
+      '<form id="f">' +
+      '<label class="field"><span>Токен</span><input name="token" type="password" class="inp" autocomplete="off" placeholder="github_pat_…"></label>' +
+      '<div class="grid2"><label class="field"><span>Владелец (логин)</span><input name="owner" class="inp" autocomplete="off"></label>' +
+      '<label class="field"><span>Репозиторий</span><input name="repo" class="inp" autocomplete="off"></label></div>' +
+      '<label class="field"><span>Ветка (необязательно)</span><input name="branch" class="inp" autocomplete="off" placeholder="по умолчанию"></label>' +
+      '<div id="err" class="errmsg"></div>' +
+      '<div class="actions">' + (connected() ? '<button type="button" class="btn gray" id="off">Отключить</button>' : '') +
+      '<button class="btn primary" type="submit" id="ok">Подключить</button></div></form>');
+    var f = $('#f', el), E = f.elements, err = $('#err', el), ok = $('#ok', el);
+    E.token.value = cfg.token; E.owner.value = cfg.owner; E.repo.value = cfg.repo; E.branch.value = cfg.branch;
+    var off = $('#off', el);
+    if (off) off.addEventListener('click', function () {
+      cfg.token = ''; saveCfg(); sha = null; dirty = false; clearTimeout(saveTimer);
+      setSync('local'); closeModal(); toast('Хранилище отключено');
+    });
+    f.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var next = { token: E.token.value.trim(), owner: E.owner.value.trim(), repo: E.repo.value.trim(), branch: E.branch.value.trim(), path: 'data.json' };
+      if (!next.token || !next.owner || !next.repo) { err.textContent = 'Заполните токен, владельца и репозиторий.'; return; }
+      err.textContent = ''; ok.disabled = true; ok.textContent = 'Проверяю…';
+      connect(next).then(function () { closeModal(); }).catch(function (e) {
+        err.textContent = errText(e); ok.disabled = false; ok.textContent = 'Подключить';
+      });
+    });
+  }
+
+  function connect(next) {
+    var prev = cfg;
+    cfg = next;
+    // 1) проверяем доступ к репозиторию
+    return fetch('https://api.github.com/repos/' + encodeURIComponent(next.owner) + '/' + encodeURIComponent(next.repo), { headers: headers(false), cache: 'no-store' })
+      .then(function (r) {
+        if (r.status === 404) throw new HttpErr(404, 'Репозиторий не найден или у токена нет к нему доступа.');
+        if (!r.ok) throw new HttpErr(r.status, 'GitHub: ошибка ' + r.status);
+        return r.json();
+      })
+      .then(function (repo) {
+        if (repo.permissions && repo.permissions.push === false) {
+          throw new HttpErr(403, 'У токена нет права записи. Нужно Contents: Read and write.');
+        }
+        if (!cfg.branch) cfg.branch = repo.default_branch || '';
+        return ghGet();
+      })
+      .then(function (g) {
+        saveCfg();
+        if (g.missing) {
+          sha = null; dirty = true; setSync('pending');
+          return flush().then(function () { toast('Готово! Файл data.json создан в репозитории'); });
+        }
+        var remote = normalize(g.data);
+        sha = g.sha;
+        var useRemote = true;
+        if (data.shifts.length > 0 && !sameData(remote, data)) {
+          useRemote = confirm('В репозитории уже есть данные.\n\nОК — загрузить их сюда (данные на этом устройстве будут заменены).\nОтмена — записать в репозиторий данные с этого устройства.');
+        }
+        if (useRemote) {
+          data = normalize(remote); saveLocal(); render(); setSync('saved');
+          toast('Данные загружены из репозитория');
+        } else {
+          dirty = true; setSync('pending');
+          return flush().then(function () { toast('Данные записаны в репозиторий'); });
+        }
+      })
+      .catch(function (e) { cfg = prev; throw e; });
+  }
+
+  /* =====================================================
+     События
+     ===================================================== */
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('.rate-cell')) return;
+    var t = e.target.closest('[data-act]');
+    if (!t) return;
+    var act = t.getAttribute('data-act'), id = t.getAttribute('data-id');
+    switch (act) {
+      case 'edit-name': view.editingName = true; renderGreeting(); break;
+      case 'settings': dlgSettings(); break;
+      case 'toggle': view.expanded = view.expanded === id ? null : id; render(); break;
+      case 'prev': view.month = shiftMonth(view.month, -1); render(); break;
+      case 'next': view.month = shiftMonth(view.month, 1); render(); break;
+      case 'add-emp': dlgAddEmployee(); break;
+      case 'del-emp': dlgDeleteEmployee(); break;
+      case 'add-shift': dlgAddShift(); break;
+      case 'del-shift':
+        if (confirm('Удалить эту смену?')) {
+          data.shifts = data.shifts.filter(function (s) { return s.id !== id; });
+          commit();
+        }
+        break;
+    }
+  });
+
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.id === 'filter') { view.filter = t.value; render(); }
+    else if (t.classList && t.classList.contains('rate-input')) {
+      var emp = data.employees.filter(function (x) { return x.id === t.getAttribute('data-id'); })[0];
+      if (emp) { emp.rate = Math.max(0, Number(t.value) || 0); commit(); }
+    }
+  });
+
+  function finishNameEdit() {
+    if (!view.editingName) return;
+    var i = $('#owner-input');
+    view.editingName = false;
+    var v = i ? i.value.trim() : '';
+    data.owner = v || 'Мама';
+    commit();
+  }
+  document.addEventListener('focusout', function (e) { if (e.target.id === 'owner-input') finishNameEdit(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.target.id === 'owner-input' && e.key === 'Enter') { e.preventDefault(); finishNameEdit(); }
+  });
+
+  /* =====================================================
+     Часы, снег, запуск
+     ===================================================== */
+  function tick() {
+    var n = new Date();
+    $('#date').textContent = n.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    $('#clock').textContent = '🕐 ' + n.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  }
+  tick(); setInterval(tick, 1000);
+
+  var snow = '';
+  for (var i = 0; i < 22; i++) {
+    snow += '<span class="flake" style="left:' + (Math.random() * 100).toFixed(1) + '%;font-size:' + (10 + Math.random() * 14).toFixed(0) +
+      'px;animation-duration:' + (5 + Math.random() * 6).toFixed(1) + 's;animation-delay:-' + (Math.random() * 10).toFixed(1) + 's">❄</span>';
+  }
+  $('#snow').innerHTML = snow;
+
+  render();
+  initialLoad();
+})();
+</script>
+</body>
+</html>
