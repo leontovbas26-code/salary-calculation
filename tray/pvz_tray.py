@@ -69,6 +69,36 @@ def _enable_dpi_awareness():
 
 _enable_dpi_awareness()
 
+
+def _detect_ui_scale():
+    '''Коэффициент масштаба экрана: 1.0 при 100%, 1.25 при 125%, 1.5 при 150%.
+
+    Программа сама подстраивает размер окна и шрифтов под масштаб, чтобы
+    весь текст был виден сразу, без ручного растягивания окна.'''
+    if os.name != 'nt':
+        return 1.0
+    try:
+        import ctypes
+        dpi = 0
+        try:
+            dpi = ctypes.windll.user32.GetDpiForSystem()
+        except Exception:
+            pass
+        if not dpi:
+            hdc = ctypes.windll.user32.GetDC(0)
+            try:
+                dpi = ctypes.windll.gdi32.GetDeviceCaps(hdc, 88)   # LOGPIXELSX
+            finally:
+                ctypes.windll.user32.ReleaseDC(0, hdc)
+        if dpi and dpi > 96:
+            return dpi / 96.0
+    except Exception:
+        pass
+    return 1.0
+
+
+_UI_SCALE = _detect_ui_scale()
+
 # ---------------------------------------------------------------------------
 # Настройки (можно менять под себя)
 # ---------------------------------------------------------------------------
@@ -119,7 +149,7 @@ def make_button(parent, text, command, kind='primary', size=12, **kw):
     st = dict(styles.get(kind, styles['primary']))
     st.update(kw)
     return tk.Button(parent, text=text, command=command, font=('Segoe UI', size, 'bold'),
-                     relief='flat', bd=0, padx=16, pady=8, cursor='hand2', **st)
+                     relief='flat', bd=0, padx=int(16 * _UI_SCALE), pady=int(8 * _UI_SCALE), cursor='hand2', **st)
 SECRET_LETTERS = ('z', 'я')   # секретная клавиша: Z в английской раскладке = Я в русской
 SECRET_PRESSES = 3            # нажать секретную букву подряд столько раз — открыть настройки
 SECRET_WINDOW = 2.0           # секунд между нажатиями, иначе счётчик сбрасывается
@@ -770,6 +800,11 @@ class TrayApp:
     def build_ui(self):
         root = tk.Tk()
         self.root = root
+        try:
+            if _UI_SCALE != 1.0:
+                root.tk.call('tk', 'scaling', 4.0 * _UI_SCALE / 3.0)
+        except Exception:
+            pass
         root.title('ПВЗ %s — рабочее время' % self.info['short'])
         root.resizable(True, True)
         try:
@@ -798,7 +833,7 @@ class TrayApp:
         self._strip_w = 0
         self.top_strip.bind('<Configure>', self._draw_top_strip_event)
         self.status_var = tk.StringVar(value='● Соединение с GitHub…')
-        self.status_label = tk.Label(main, textvariable=self.status_var, wraplength=360, justify='left',
+        self.status_label = tk.Label(main, textvariable=self.status_var, wraplength=int(360*_UI_SCALE), justify='left',
                                      anchor='w', padx=10, pady=6, bg=GRAY_BG, fg='#334155',
                                      font=('Segoe UI', 10, 'bold'), highlightthickness=1,
                                      highlightbackground=INPUT_BORDER)
@@ -815,6 +850,8 @@ class TrayApp:
 
     def center_window(self, w, h):
         root = self.root
+        w = int(w * _UI_SCALE)
+        h = int(h * _UI_SCALE)
         root.minsize(w, h)
         sw = root.winfo_screenwidth()
         sh = root.winfo_screenheight()
@@ -919,14 +956,14 @@ class TrayApp:
         self.emp_list.bind('<Double-Button-1>', lambda e: self.emp_continue())
         self.emp_list.bind('<<ListboxSelect>>', lambda e: self.emp_enable_button())
 
-        self.emp_hint = tk.Label(fr, text='', wraplength=340, foreground='#b45309')
+        self.emp_hint = tk.Label(fr, text='', wraplength=int(340*_UI_SCALE), foreground='#b45309')
         self.emp_hint.pack(anchor='w', pady=(0, 6))
 
         self.emp_continue_btn = make_button(fr, 'Продолжить', self.emp_continue, 'primary', state='disabled')
         self.emp_continue_btn.pack(fill='x', pady=2)
         tk.Label(fr, text='После выбора откроется окно, где нужно указать время работы и нажать «Сохранить». '
                            'Окно само свернётся в трей — открыть его обратно можно значком у часов.',
-                  wraplength=340, foreground='#64748b').pack(anchor='w', pady=(6, 0))
+                  wraplength=int(340*_UI_SCALE), foreground='#64748b').pack(anchor='w', pady=(6, 0))
         make_button(fr, 'Инструкция с картинками: открыть из трея', lambda: self.open_instruction('view'), 'outline', size=11).pack(fill='x', pady=(6, 0))
         row = tk.Frame(fr)
         row.pack(fill='x', pady=(10, 0))
@@ -1006,9 +1043,9 @@ class TrayApp:
         self.slot2_btn.pack(side='left', fill='x', expand=True, padx=(4, 0))
 
         tk.Label(fr, text='Дата: %s — берётся с этого компьютера автоматически' % today_label(),
-                  foreground='#475569', wraplength=380, justify='left').pack(anchor='w', pady=(4, 2))
+                  foreground='#475569', wraplength=int(380*_UI_SCALE), justify='left').pack(anchor='w', pady=(4, 2))
 
-        self.existing_label = tk.Label(fr, text='', wraplength=380, foreground='#b45309', justify='left', anchor='w')
+        self.existing_label = tk.Label(fr, text='', wraplength=int(380*_UI_SCALE), foreground='#b45309', justify='left', anchor='w')
         self.existing_label.pack(anchor='w', pady=(2, 0))
 
         form = tk.Frame(fr)
@@ -1026,24 +1063,24 @@ class TrayApp:
         self.end_entry.grid(row=1, column=1, sticky='w', padx=(12, 0), pady=(2, 0))
         tk.Label(form, text='Формат: часы и минуты, например 09:00. '
                              'Если конец раньше начала — смена считается через полночь.',
-                  wraplength=380, foreground='#64748b').grid(row=2, column=0, columnspan=2, sticky='w', pady=(4, 0))
+                  wraplength=int(380*_UI_SCALE), foreground='#64748b').grid(row=2, column=0, columnspan=2, sticky='w', pady=(4, 0))
         for entry, var in ((self.start_entry, self.start_var), (self.end_entry, self.end_var)):
             var.trace_add('write', lambda *a: self.on_time_edited())
             entry.bind('<KeyRelease>', lambda e: self._mark_typed())
             entry.bind('<FocusOut>', lambda e, v=var: self.normalize_time_var(v))
 
-        self.preview_label = tk.Label(fr, text='', font=('Segoe UI', 13, 'bold'), fg=GREEN_DARK, wraplength=380)
+        self.preview_label = tk.Label(fr, text='', font=('Segoe UI', 13, 'bold'), fg=GREEN_DARK, wraplength=int(380*_UI_SCALE))
         self.preview_label.pack(anchor='w', pady=(4, 0))
 
-        self.warning_label = tk.Label(fr, text='', wraplength=380, justify='left', font=('Segoe UI', 11, 'bold'),
+        self.warning_label = tk.Label(fr, text='', wraplength=int(380*_UI_SCALE), justify='left', font=('Segoe UI', 11, 'bold'),
                                       padx=10, pady=8, anchor='w')
         self.warning_label.pack(fill='x', pady=(10, 0))
 
         self.hold_frame = tk.Frame(fr)
         self.hold_label = tk.Label(self.hold_frame, text='Удерживайте кнопку 10 секунд, чтобы подтвердить короткую смену',
-                                    wraplength=380)
+                                    wraplength=int(380*_UI_SCALE))
         self.hold_label.pack(anchor='w', pady=(8, 2))
-        self.hold_bar = ttk.Progressbar(self.hold_frame, maximum=100, value=0, length=420, style='Site.Horizontal.TProgressbar')
+        self.hold_bar = ttk.Progressbar(self.hold_frame, maximum=100, value=0, length=int(420 * _UI_SCALE), style='Site.Horizontal.TProgressbar')
         self.hold_bar.pack(fill='x', pady=(0, 4))
         self.hold_button = tk.Button(self.hold_frame, text='Подтверждаю: работал(а) именно столько',
                                      font=('Segoe UI', 11, 'bold'), pady=8, relief='flat', bd=0, cursor='hand2',
@@ -1062,7 +1099,7 @@ class TrayApp:
                                   'Чтобы открыть снова: нажмите стрелку ^ возле часов (справа внизу) и дважды кликните значок ПВЗ %s. '
                                   'Вторая смена добавляется там же — кнопкой вверху окна.'
                                   % self.info['short']),
-                        wraplength=380, justify='left', bg=WARN_BG, fg=WARN_FG, padx=10, pady=8, anchor='w', highlightthickness=1, highlightbackground=WARN_BORDER)
+                        wraplength=int(380*_UI_SCALE), justify='left', bg=WARN_BG, fg=WARN_FG, padx=10, pady=8, anchor='w', highlightthickness=1, highlightbackground=WARN_BORDER)
         hint.pack(fill='x', pady=(6, 0))
         make_button(fr, 'Инструкция с картинками: открыть из трея', lambda: self.open_instruction('view'), 'outline', size=11).pack(fill='x', pady=(6, 0))
         self.warning_label.pack_forget()
@@ -1386,8 +1423,8 @@ class TrayApp:
     # ----- экран инструкции внутри программы -----
     def build_instruction_frame(self, parent):
         fr = tk.Frame(parent, bg=CARD_BG, highlightbackground=CARD_BORDER, highlightthickness=1, padx=14, pady=10)
-        tk.Label(fr, text='Как открыть программу обратно из трея', font=('Segoe UI', 17, 'bold'), wraplength=380).pack(anchor='w')
-        self.instr_note = tk.Label(fr, text='', wraplength=380, foreground='#475569')
+        tk.Label(fr, text='Как открыть программу обратно из трея', font=('Segoe UI', 17, 'bold'), wraplength=int(380*_UI_SCALE)).pack(anchor='w')
+        self.instr_note = tk.Label(fr, text='', wraplength=int(380*_UI_SCALE), foreground='#475569')
         self.instr_note.pack(anchor='w', pady=(4, 8))
 
         def img_label(fname, target_w, parent_widget):
@@ -1418,13 +1455,13 @@ class TrayApp:
             return lbl
 
         tk.Label(fr, text='1. Посмотрите в правый нижний угол экрана, у часов. Красным обведена стрелочка ^ («развернуть»):',
-                  wraplength=380).pack(anchor='w', pady=(2, 0))
+                  wraplength=int(380*_UI_SCALE)).pack(anchor='w', pady=(2, 0))
         img_label('taskbar.png', 360, fr).pack(anchor='w', pady=(2, 6))
         tk.Label(fr, text='2. Нажмите стрелочку ^ — откроется панелька со значками программ:',
-                  wraplength=380).pack(anchor='w', pady=(2, 0))
+                  wraplength=int(380*_UI_SCALE)).pack(anchor='w', pady=(2, 0))
         img_label('hidden-icons.png', 288, fr).pack(anchor='w', pady=(2, 6))
         tk.Label(fr, text='3. Дважды кликните наш значок: на WB — фиолетовый с буквой W, на Ozon — синий с кружком:',
-                  wraplength=380).pack(anchor='w', pady=(2, 0))
+                  wraplength=int(380*_UI_SCALE)).pack(anchor='w', pady=(2, 0))
         icons_row = tk.Frame(fr)
         icons_row.pack(anchor='w', pady=(2, 2))
         img_label('icon-wb.png', 84, icons_row).pack(side='left', padx=(0, 6))
@@ -1461,7 +1498,7 @@ class TrayApp:
                            'Он хранится только на этом компьютере. Получить токен: на сайте нажмите '
                            '«Настройки» → «Подключить GitHub» и следуйте инструкции (тип — «Contents: чтение '
                            'и запись», только для репозитория salary-calculation).',
-                  wraplength=420, foreground='#64748b').pack(anchor='w', pady=(10, 0))
+                  wraplength=int(420*_UI_SCALE), foreground='#64748b').pack(anchor='w', pady=(10, 0))
         row = tk.Frame(fr)
         row.pack(fill='x', pady=(14, 0))
         make_button(row, 'Проверить соединение', self.on_test_connection, 'outline', size=11).pack(side='left')
