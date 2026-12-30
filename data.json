@@ -51,6 +51,15 @@
       "shiftPay": 2000
     }
   ],
-  "shifts": [],
-  "updatedAt": "2026-12-30T05:41:16.284Z"
+  "shifts": [
+    {
+      "id": "my9pjhb447z2rw",
+      "employeeId": "my9pivlnwoiu5w",
+      "date": "2026-12-01",
+      "start": "09:00",
+      "end": "17:30",
+      "point": "wb"
+    }
+  ],
+  "updatedAt": "2026-12-30T05:41:44.416Z"
 }
