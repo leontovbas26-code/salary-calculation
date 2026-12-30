@@ -212,6 +212,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
      Настройки и вспомогательные функции
      ===================================================== */
   var DEFAULT_SHIFT_PAY_BY_POINT = { wb: 2000, ozon: 1500 };
+  var FULL_SHIFT_MINUTES = 12 * 60; // базовая сумма сотрудника — за 12 часов, дальше считаем пропорционально времени
   var OLD_DEFAULT_SHIFT_PAY = 2400; // прежний общий дефолт — для разовой миграции старых данных
   var DATA_VERSION = 3;
   var LS_DATA = 'pvz-data-v2';
@@ -294,7 +295,11 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     if (s && isPoint(s.point)) return s.point;
     return empPoints(e)[0];
   }
-  function shiftPayAmount(e, s) { return empShiftPay(e, shiftPoint(e, s)); }
+  function payForMinutes(e, point, minutes) {
+    var mins = Math.max(0, Number(minutes) || 0);
+    return Math.round(empShiftPay(e, point) * mins / FULL_SHIFT_MINUTES);
+  }
+  function shiftPayAmount(e, s) { return payForMinutes(e, shiftPoint(e, s), shiftMinutes(s.start, s.end)); }
   function pointsLabel(e) {
     var pts = empPoints(e);
     if (pts.length > 1) return 'WB + OZON (оба пункта)';
@@ -766,7 +771,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
         '<div class="panel-head"><h2>Зарплата сотрудников</h2>' +
           '<div class="month"><button data-act="prev" aria-label="Предыдущий месяц">‹</button><span>' + esc(monthLabel(view.month)) + '</span><button data-act="next" aria-label="Следующий месяц">›</button></div></div>' +
         table +
-        '<p class="note">Сотрудник на оба пункта появляется в таблице дважды: в группе WB и в группе Ozon. В каждой клетке дня кнопка «+» добавляет смену именно этого пункта. Сумму за 12 ч можно менять отдельно для WB и Ozon прямо в строке сотрудника.</p>' +
+        '<p class="note">Сотрудник на оба пункта появляется в таблице дважды: в группе WB и в группе Ozon. В каждой клетке дня кнопка «+» добавляет смену именно этого пункта. Зарплата считается по фактическому времени: сумма за 12 ч делится пропорционально отработанным часам (например, 6 ч из 12 — половина суммы).</p>' +
       '</section>' +
       '<div class="actions-row">' +
         '<button class="btn outline" data-act="add-emp">Добавить сотрудника</button>' +
@@ -902,8 +907,10 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     function upd() {
       var sel = selected();
       var m = shiftMinutes(E.start.value, E.end.value);
-      $('#pv-l', el).textContent = fmtDur(m) + ' · 1 смена (12 ч)' + (sel.emp ? ' · ' + sel.emp.name + ' · ' + POINTS[sel.point].label : '');
-      $('#pv-r', el).textContent = money(sel.emp ? empShiftPay(sel.emp, sel.point) : 0);
+      var pay = sel.emp ? payForMinutes(sel.emp, sel.point, m) : 0;
+      var kind = m >= FULL_SHIFT_MINUTES ? 'полная смена 12 ч' : 'неполная смена';
+      $('#pv-l', el).textContent = fmtDur(m) + ' · ' + kind + (sel.emp ? ' · ' + sel.emp.name + ' · ' + POINTS[sel.point].label : '');
+      $('#pv-r', el).textContent = money(pay);
     }
     f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
     f.addEventListener('submit', function (ev) {
@@ -950,9 +957,10 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     function upd() {
       var pt = curPoint();
       var m = shiftMinutes(E.start.value, E.end.value);
+      var kind = m >= FULL_SHIFT_MINUTES ? 'полная смена 12 ч' : 'неполная смена — сумма пропорционально времени';
       $('#day-hint', el).textContent = pointsLabel(emp) + ' · ' + POINTS[pt].label + ' за 12 ч: ' + money(empShiftPay(emp, pt));
-      $('#pv-l', el).textContent = fmtDur(m) + ' · 1 смена (12 ч) · ' + POINTS[pt].label;
-      $('#pv-r', el).textContent = money(empShiftPay(emp, pt));
+      $('#pv-l', el).textContent = fmtDur(m) + ' · ' + kind + ' · ' + POINTS[pt].label;
+      $('#pv-r', el).textContent = money(payForMinutes(emp, pt, m));
     }
     function refresh() {
       var list = dayShifts();
@@ -1002,7 +1010,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       data.shifts.push({ id: uid(), employeeId: empId, date: date, start: E.start.value, end: E.end.value, point: pt });
       view.month = monthOf(date);
       commit(); refresh();
-      toast('Добавлено (' + POINTS[pt].label + '): +' + money(empShiftPay(emp, pt)) + ' к зарплате');
+      toast('Добавлено (' + POINTS[pt].label + '): +' + money(payForMinutes(emp, pt, shiftMinutes(E.start.value, E.end.value))) + ' к зарплате');
     });
     refresh();
   }
