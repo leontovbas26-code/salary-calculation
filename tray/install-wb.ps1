@@ -39,6 +39,14 @@ if (-not (Test-Path $CfgPath)) {
     Write-Host "Создан config.json (токен добавите в программе: трей -> Настройки GitHub...)"
 }
 
+# Страница-инструкция с картинками «как открыть программу из трея»
+$HelpSrc = Join-Path $SrcDir 'help'
+$HelpDir = Join-Path $InstallDir 'help'
+if (Test-Path $HelpSrc) {
+    Copy-Item -Path $HelpSrc -Destination $HelpDir -Recurse -Force
+    Write-Host "Инструкция с картинками скопирована в $HelpDir"
+}
+
 # Автозапуск при входе в Windows (Run в реестре текущего пользователя, без админа)
 $RunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 New-ItemProperty -Path $RunKey -Name 'PVZ WB (трей)' -Value "`"$DestExe`"" -PropertyType String -Force | Out-Null
@@ -78,6 +86,17 @@ $sc2.TargetPath = $DestExe
 $sc2.WorkingDirectory = $InstallDir
 $sc2.Description = "ПВЗ WB - учёт рабочего времени"
 $sc2.Save()
+
+# Ярлык инструкции с картинками на рабочем столе (открывает страницу в браузере)
+$helpHtml = Join-Path $HelpDir 'help.html'
+if (Test-Path $helpHtml) {
+    $helpLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) "ПВЗ WB - инструкция с картинками.lnk"
+    $sch = $WshShell.CreateShortcut($helpLnk)
+    $sch.TargetPath = $helpHtml
+    $sch.WorkingDirectory = $HelpDir
+    $sch.Description = "Как открыть программу ПВЗ из трея (с картинками)"
+    $sch.Save()
+}
 
 Write-Host ""
 Write-Host "ГОТОВО! Программа запускается..." -ForegroundColor Green

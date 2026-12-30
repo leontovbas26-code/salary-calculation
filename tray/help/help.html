@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Как открыть программу ПВЗ из трея</title>
+<style>
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 20px; line-height: 1.5;
+         max-width: 880px; margin: 24px auto; padding: 0 20px 40px; color: #1f2937; background: #f8fafc; }
+  h1 { font-size: 30px; }
+  h2 { font-size: 24px; margin-top: 0; }
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px;
+          padding: 20px 24px; margin: 18px 0; box-shadow: 0 1px 4px rgba(15,23,42,.06); }
+  .num { display: inline-block; background: #047857; color: #fff; font-weight: 700;
+         width: 38px; height: 38px; line-height: 38px; text-align: center;
+         border-radius: 50%; margin-right: 10px; vertical-align: middle; }
+  img { max-width: 100%; border-radius: 10px; margin: 12px 0 4px; }
+  .note { background: #fef9c3; border: 1px solid #fde68a; border-radius: 10px; padding: 12px 16px; }
+  .small-icons img { width: 90px; vertical-align: middle; margin-right: 14px; border: none; }
+  kbd { background: #e2e8f0; border-radius: 6px; padding: 1px 8px; font-family: inherit; }
+</style>
+</head>
+<body>
+
+<h1>Как открыть программу ПВЗ из трея</h1>
+
+<p>После кнопки «Сохранить» окно программы <b>само сворачивается в трей</b> — это так задумано,
+программа продолжает работать. Чтобы снова открыть окно (поправить время или добавить
+вторую смену), сделайте три шага:</p>
+
+<div class="card">
+  <h2><span class="num">1</span>Посмотрите в правый нижний угол экрана</h2>
+  <p>Там часы и панель задач. Красным кружком обведена <b>стрелочка ^</b> — кнопка
+  «развернуть» скрытые значки:</p>
+  <img src="taskbar.png" alt="Панель задач: стрелочка и значки у часов">
+</div>
+
+<div class="card">
+  <h2><span class="num">2</span>Нажмите стрелочку ^</h2>
+  <p>Откроется маленькая панелька со значками программ. Наш значок обведён красным:</p>
+  <img src="hidden-icons.png" alt="Панель скрытых значков с выделенным значком программы">
+</div>
+
+<div class="card">
+  <h2><span class="num">3</span>Дважды кликните по нашему значку</h2>
+  <p>На компьютере <b>WB</b> значок фиолетовый, с буквой <b>W</b>. На компьютере <b>Ozon</b> —
+  синий, с кружком:</p>
+  <p class="small-icons">
+    <img src="icon-wb.png" alt="Значок WB"> WB
+    <img src="icon-ozon.png" alt="Значок Ozon"> Ozon
+  </p>
+  <p>Откроется окно смены. Сначала всегда показывается <b>1-я смена</b> — её можно поправить.</p>
+</div>
+
+<div class="card">
+  <h2>Правая кнопка по значку — меню</h2>
+  <p>Если нажать на значок <b>правой кнопкой мыши</b>, откроется меню:</p>
+  <img src="tray-menu.png" alt="Меню программы в трее" style="max-width:420px">
+  <ul>
+    <li><b>Открыть программу</b> — то же самое, что двойной клик;</li>
+    <li><b>Сменить сотрудника</b> — выбрать другого человека;</li>
+    <li><b>Настройки GitHub…</b> — только для настройки, обычно не нужно;</li>
+    <li><b>Выход</b> — закрыть программу (лучше не нажимать без нужды, она сама
+    запустится при следующем входе в Windows).</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2>Вторая смена за день</h2>
+  <p>В день можно записать не больше двух смен. Чтобы добавить вторую:</p>
+  <ol>
+    <li>откройте программу из трея, как написано выше;</li>
+    <li>вверху окна нажмите <b>«+ Вторая смена»</b>;</li>
+    <li>укажите время начала и конца и нажмите <b>«Сохранить смену»</b>.</li>
+  </ol>
+  <p>Окно после этого само свернётся в трей. Переключиться между сменами можно кнопками
+  вверху окна: «1-я смена» и «2-я смена».</p>
+</div>
+
+<div class="card note">
+  <h2>Если значка совсем не видно</h2>
+  <p>Нажмите стрелочку <kbd>^</kbd>, затем перетащите наш значок мышкой вниз, на саму панель —
+  он останется всегда на виду. Либо откройте ярлык <b>«ПВЗ — рабочее время»</b> на рабочем столе.</p>
+</div>
+
+</body>
+</html>
