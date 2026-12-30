@@ -771,7 +771,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
         '<div class="panel-head"><h2>Зарплата сотрудников</h2>' +
           '<div class="month"><button data-act="prev" aria-label="Предыдущий месяц">‹</button><span>' + esc(monthLabel(view.month)) + '</span><button data-act="next" aria-label="Следующий месяц">›</button></div></div>' +
         table +
-        '<p class="note">Сотрудник на оба пункта появляется в таблице дважды: в группе WB и в группе Ozon. В каждой клетке дня кнопка «+» добавляет смену именно этого пункта. Зарплата считается по фактическому времени: сумма за 12 ч делится пропорционально отработанным часам (например, 6 ч из 12 — половина суммы).</p>' +
+        '<p class="note">Сотрудник на оба пункта появляется в таблице дважды: в группе WB и в группе Ozon. На один день у сотрудника на пункте только одна смена: если она уже добавлена, её можно только изменить или удалить. Зарплата считается по фактическому времени: сумма за 12 ч делится пропорционально отработанным часам (например, 6 ч из 12 — половина суммы).</p>' +
       '</section>' +
       '<div class="actions-row">' +
         '<button class="btn outline" data-act="add-emp">Добавить сотрудника</button>' +
@@ -892,8 +892,9 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       '<div class="grid2"><label class="field"><span>Время работы: с</span><input name="start" type="time" class="inp" value="09:00" required></label>' +
       '<label class="field"><span>до</span><input name="end" type="time" class="inp" value="21:00" required></label></div>' +
       '<div class="preview"><span id="pv-l"></span><b class="num" id="pv-r"></b></div>' +
-      '<div class="actions"><button class="btn primary" type="submit">Добавить з/п</button></div></form>');
+      '<div class="actions"><button class="btn primary" type="submit" id="add-btn">Добавить з/п</button></div></form>');
     var f = $('#f', el), E = f.elements;
+    var addBtn = $('#add-btn', el);
     E.date.value = presetDate || todayISO();
     var firstOpt = options.filter(function (o) { return o.emp.id === presetEmpId && (!isPoint(presetPoint) || o.point === presetPoint); })[0] ||
       options.filter(function (o) { return view.filter === 'all' || o.point === view.filter; })[0] || options[0];
@@ -904,8 +905,23 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       var pt = isPoint(parts[1]) ? parts[1] : (emp ? empPoints(emp)[0] : 'wb');
       return { emp: emp, point: pt };
     }
+    function existingShift() {
+      var sel = selected();
+      if (!sel.emp || !E.date.value) return null;
+      return data.shifts.filter(function (s) { return s.employeeId === sel.emp.id && s.date === E.date.value && shiftPoint(sel.emp, s) === sel.point; })[0] || null;
+    }
     function upd() {
       var sel = selected();
+      var existing = existingShift();
+      if (existing && sel.emp) {
+        $('#pv-l', el).textContent = 'Смена уже добавлена: ' + existing.start + '–' + existing.end + ' · измените её в таблице';
+        $('#pv-r', el).textContent = money(shiftPayAmount(sel.emp, existing));
+        addBtn.disabled = true;
+        addBtn.textContent = 'Смена уже добавлена';
+        return;
+      }
+      addBtn.disabled = false;
+      addBtn.textContent = 'Добавить з/п';
       var m = shiftMinutes(E.start.value, E.end.value);
       var pay = sel.emp ? payForMinutes(sel.emp, sel.point, m) : 0;
       var kind = m >= FULL_SHIFT_MINUTES ? 'полная смена 12 ч' : 'неполная смена';
@@ -917,6 +933,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       ev.preventDefault();
       var sel = selected();
       if (!sel.emp || !E.date.value || !E.start.value || !E.end.value) return;
+      if (existingShift()) { upd(); return; }
       data.shifts.push({ id: uid(), employeeId: sel.emp.id, date: E.date.value, start: E.start.value, end: E.end.value, point: sel.point });
       view.month = monthOf(E.date.value);
       closeModal(); commit();
@@ -937,12 +954,13 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       '<ul class="day-list" id="day-list"></ul>' +
       '<form id="f">' +
       '<label class="field"><span>Пункт смены</span><select name="point" class="inp">' + pointOptions + '</select></label>' +
-      '<div class="grid2"><label class="field"><span>Смена: с</span><input name="start" type="time" class="inp" value="09:00" required></label>' +
+      '<div class="grid2" id="add-times"><label class="field"><span>Смена: с</span><input name="start" type="time" class="inp" value="09:00" required></label>' +
       '<label class="field"><span>до</span><input name="end" type="time" class="inp" value="21:00" required></label></div>' +
-      '<div class="preview"><span id="pv-l"></span><b class="num" id="pv-r"></b></div>' +
-      '<div class="actions"><button class="btn primary" type="submit">＋ Добавить — сразу в зарплату</button></div></form>');
+      '<div class="preview" id="add-preview"><span id="pv-l"></span><b class="num" id="pv-r"></b></div>' +
+      '<div class="actions" id="add-actions"><button class="btn primary" type="submit" id="add-btn">＋ Добавить — сразу в зарплату</button></div></form>');
     var f = $('#f', el), E = f.elements;
     var listEl = $('#day-list', el);
+    var addTimes = $('#add-times', el), addPreview = $('#add-preview', el), addActions = $('#add-actions', el);
     E.point.value = selectedPoint;
     function curPoint() {
       var pt = E.point.value;
@@ -974,6 +992,10 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
             '<button type="button" class="mini-btn danger" data-del="' + esc(s.id) + '">✕</button></span></li>';
         }).join('');
       }
+      var hasShift = list.length > 0;
+      addTimes.style.display = hasShift ? 'none' : '';
+      addPreview.style.display = hasShift ? 'none' : '';
+      addActions.style.display = hasShift ? 'none' : '';
       upd();
     }
     listEl.addEventListener('click', function (ev) {
@@ -1006,6 +1028,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     f.addEventListener('submit', function (ev) {
       ev.preventDefault();
       if (!E.start.value || !E.end.value) return;
+      if (dayShifts().length) { toast('Смена уже добавлена — измените её в списке выше'); refresh(); return; }
       var pt = curPoint();
       data.shifts.push({ id: uid(), employeeId: empId, date: date, start: E.start.value, end: E.end.value, point: pt });
       view.month = monthOf(date);
