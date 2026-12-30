@@ -53,14 +53,6 @@
   ],
   "shifts": [
     {
-      "id": "my9pjhb447z2rw",
-      "employeeId": "my9pivlnwoiu5w",
-      "date": "2026-12-01",
-      "start": "09:00",
-      "end": "17:30",
-      "point": "wb"
-    },
-    {
       "id": "my9pjxdz6cmyf2",
       "employeeId": "my9per261lt8us",
       "date": "2026-12-01",
@@ -77,5 +69,5 @@
       "point": "wb"
     }
   ],
-  "updatedAt": "2026-12-30T05:46:51.820Z"
+  "updatedAt": "2026-12-30T05:47:16.427Z"
 }
