@@ -35,6 +35,13 @@
         "wb",
         "ozon"
       ]
+    },
+    {
+      "id": "my9qzh4gu0h1z8",
+      "name": "Алиса",
+      "points": [
+        "ozon"
+      ]
     }
   ],
   "shifts": [
@@ -66,5 +73,5 @@
       "basePay": 2000
     }
   ],
-  "updatedAt": "2026-12-30T06:21:50.240Z"
+  "updatedAt": "2026-12-30T06:22:10.288Z"
 }
