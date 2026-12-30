@@ -1,11 +1,10 @@
 {
-  "version": 1,
+  "version": 3,
   "owner": "Мама",
   "employees": [
-    { "id": "e1", "name": "Алина", "point": "wb", "rate": 200 },
-    { "id": "e2", "name": "Алиса", "point": "wb", "rate": 200 },
-    { "id": "e3", "name": "Лера", "point": "ozon", "rate": 200 },
-    { "id": "e4", "name": "Анна", "point": "ozon", "rate": 200 }
+    { "id": "e1", "name": "Алина", "points": ["wb"], "shiftPayByPoint": { "wb": 2000 }, "shiftPay": 2000 },
+    { "id": "e3", "name": "Лера", "points": ["ozon"], "shiftPayByPoint": { "ozon": 1500 }, "shiftPay": 1500 },
+    { "id": "e4", "name": "Анна", "points": ["ozon"], "shiftPayByPoint": { "ozon": 1500 }, "shiftPay": 1500 }
   ],
   "shifts": [],
   "updatedAt": null
