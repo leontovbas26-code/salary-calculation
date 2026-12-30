@@ -57,6 +57,7 @@ SUSPICIOUS_MINUTES = 120      # меньше 2 часов — «подозрит
 CONFIRM_SECONDS = 10          # сколько секунд удерживать кнопку подтверждения
 CHECK_INTERVAL = 15           # секунд: как часто проверять «пора ли открываться»
 FULL_SHIFT_MINUTES = 720      # 12 часов — базовая смена
+MAX_SHIFTS_PER_DAY = 2        # максимум смен одного сотрудника в день на пункте
 
 POINT = ''  # выставляют обёртки pvz_wb_main.py / pvz_ozon_main.py (или аргумент --point)
 
@@ -201,11 +202,18 @@ def shift_point_of(emp, shift):
 
 
 def find_shift(data, emp_id, date_str, point):
+    """Первая смена сотрудника в этот день на этом пункте (если есть)."""
+    lst = day_shifts(data, emp_id, date_str, point)
+    return lst[0] if lst else None
+
+
+def day_shifts(data, emp_id, date_str, point):
+    """Все смены сотрудника в этот день на этом пункте, в порядке записи в data.json:
+    первая в списке — 1-я смена, вторая — 2-я. Максимум две."""
     emp = find_employee(data, emp_id)
-    for s in (data or {}).get('shifts', []):
-        if s.get('employeeId') == emp_id and s.get('date') == date_str and shift_point_of(emp, s) == point:
-            return s
-    return None
+    return [s for s in (data or {}).get('shifts', [])
+            if s.get('employeeId') == emp_id and s.get('date') == date_str
+            and shift_point_of(emp, s) == point]
 
 
 def point_base_pay(data, point):
@@ -215,17 +223,25 @@ def point_base_pay(data, point):
         return POINT_INFO[point]['default_pay']
 
 
-def apply_shift(data, point, employee_id, date_str, start_hm, end_hm, updated_at):
-    """Вернуть копию данных с записанной (или обновлённой) сменой. Одна смена в день на пункте."""
+def apply_shift(data, point, employee_id, date_str, start_hm, end_hm, updated_at, slot=1):
+    """Вернуть копию данных с записанной (или обновлённой) сменой.
+
+    slot=1 — первая смена дня, slot=2 — вторая (всего не больше двух на пункт в день).
+    Вторую можно добавить, только если первая уже есть."""
+    if slot not in (1, 2):
+        raise ValueError('Номер смены должен быть 1 или 2')
     data = copy.deepcopy(data or {})
     emp = find_employee(data, employee_id)
     if emp is None:
         raise ValueError('Сотрудник не найден в данных на GitHub')
+    today_list = day_shifts(data, employee_id, date_str, point)
+    if slot == 2 and not today_list:
+        raise ValueError('Сначала добавьте первую смену')
     pts = emp.setdefault('points', [])
     if point not in pts:
         pts.append(point)
     shifts = data.setdefault('shifts', [])
-    existing = find_shift(data, employee_id, date_str, point)
+    existing = today_list[slot - 1] if len(today_list) >= slot else None
     if existing is not None:
         existing['start'] = start_hm
         existing['end'] = end_hm
@@ -356,12 +372,12 @@ class GitHubClient:
         }
         return self._request('PUT', 'data.json', payload)
 
-    def save_shift(self, point, employee_id, date_str, start_hm, end_hm, message):
+    def save_shift(self, point, employee_id, date_str, start_hm, end_hm, message, slot=1):
         """Записать смену; при конфликте версий (409/422) перечитать и повторить."""
         last_err = None
         for attempt in range(3):
             data, sha = self.get_data()
-            new_data = apply_shift(data, point, employee_id, date_str, start_hm, end_hm, now_iso_z())
+            new_data = apply_shift(data, point, employee_id, date_str, start_hm, end_hm, now_iso_z(), slot=slot)
             try:
                 self.put_data(new_data, sha, message)
                 return new_data
@@ -544,6 +560,21 @@ class TrayApp:
         except Exception:
             pass
 
+    def open_help(self):
+        """Открыть страницу-инструкцию «как открыть программу из трея» (с картинками)."""
+        import webbrowser
+        here = os.path.dirname(os.path.abspath(__file__))
+        candidates = [
+            os.path.join(APP_DIR, 'help', 'help.html'),
+            os.path.join(here, 'help', 'help.html'),
+        ]
+        for path in candidates:
+            if os.path.exists(path):
+                webbrowser.open('file:///' + urllib.parse.quote(os.path.abspath(path)))
+                return
+        self.set_status('Инструкция не найдена на этом компьютере. Запустите установщик программы ещё раз (install-%s.bat).' % self.point)
+        log_error('help.html not found: %r' % (candidates,))
+
     # ----- окно -----
     def build_ui(self):
         root = tk.Tk()
@@ -575,7 +606,7 @@ class TrayApp:
 
     def show_frame(self, name):
         self.current_screen = name
-        sizes = {'emp': (400, 440), 'shift': (440, 580), 'settings': (480, 600)}
+        sizes = {'emp': (400, 480), 'shift': (440, 670), 'settings': (480, 600)}
         for fname, fr in self.frames.items():
             if fname == name:
                 fr.pack(fill='both', expand=True)
@@ -671,11 +702,13 @@ class TrayApp:
         self.emp_hint = ttk.Label(fr, text='', wraplength=380, foreground='#b45309')
         self.emp_hint.pack(anchor='w', pady=(0, 6))
 
-        self.emp_continue_btn = ttk.Button(fr, text='Это я — свернуть в трей', command=self.emp_continue, state='disabled')
+        self.emp_continue_btn = ttk.Button(fr, text='Продолжить', command=self.emp_continue, state='disabled')
         self.emp_continue_btn.pack(fill='x', pady=2)
-        ttk.Label(fr, text='После выбора программа свернётся в трей. Чтобы указать время работы, '
-                           'откройте её из трея позже (двойной клик по значку у часов).',
+        ttk.Label(fr, text='После выбора откроется окно, где нужно указать время работы и нажать «Сохранить». '
+                           'Окно само свернётся в трей — открыть его обратно можно значком у часов.',
                   wraplength=380, foreground='#64748b').pack(anchor='w', pady=(6, 0))
+        ttk.Button(fr, text='Инструкция с картинками: как открыть программу из трея',
+                   command=self.open_help).pack(anchor='w', pady=(8, 0))
         row = ttk.Frame(fr)
         row.pack(fill='x', pady=(10, 0))
         ttk.Button(row, text='Обновить список', command=self.refresh_data_async).pack(side='left')
@@ -728,10 +761,9 @@ class TrayApp:
         with self._state_lock:
             self.state['employeeId'] = emp_id
         self.save_state()
-        emp = find_employee(self.data, emp_id) if self.data else None
-        name = emp.get('name', '') if emp else ''
-        self.hide_window()
-        self.tray_notify('Выбрано: %s. Откройте программу из трея, чтобы указать время.' % (name or 'сотрудник'))
+        # сразу окно времени: сотрудник указывает время и нажимает «Сохранить» —
+        # после сохранения окно само свернётся в трей
+        self.show_frame('shift')
 
     # ----- экран ввода времени -----
     def build_shift_frame(self, parent):
@@ -741,6 +773,16 @@ class TrayApp:
         self.shift_emp_label = ttk.Label(head, text='', font=('TkDefaultFont', 14, 'bold'))
         self.shift_emp_label.pack(side='left')
         ttk.Button(head, text='Сменить сотрудника', command=lambda: self.show_frame('emp')).pack(side='right')
+
+        # Переключатель смен вверху окна: 1-я смена / вторая смена (максимум две в день)
+        switcher = ttk.Frame(fr)
+        switcher.pack(fill='x', pady=(10, 0))
+        self.slot1_btn = tk.Button(switcher, text='1-я смена', font=('TkDefaultFont', 11, 'bold'), pady=6,
+                                   command=lambda: self.switch_slot(1))
+        self.slot2_btn = tk.Button(switcher, text='+ Вторая смена', font=('TkDefaultFont', 11, 'bold'), pady=6,
+                                   command=lambda: self.switch_slot(2))
+        self.slot1_btn.pack(side='left', fill='x', expand=True, padx=(0, 4))
+        self.slot2_btn.pack(side='left', fill='x', expand=True, padx=(4, 0))
 
         ttk.Label(fr, text='Дата: %s — берётся с этого компьютера автоматически' % today_label(),
                   foreground='#475569').pack(anchor='w', pady=(6, 2))
@@ -764,7 +806,7 @@ class TrayApp:
                   wraplength=420, foreground='#64748b').grid(row=2, column=0, columnspan=2, sticky='w', pady=(4, 0))
         for entry, var in ((self.start_entry, self.start_var), (self.end_entry, self.end_var)):
             var.trace_add('write', lambda *a: self.on_time_edited())
-            entry.bind('<KeyRelease>', lambda e: setattr(self, '_user_typed_time', True))
+            entry.bind('<KeyRelease>', lambda e: self._mark_typed())
             entry.bind('<FocusOut>', lambda e, v=var: self.normalize_time_var(v))
 
         self.preview_label = ttk.Label(fr, text='', font=('TkDefaultFont', 12), wraplength=420)
@@ -790,6 +832,16 @@ class TrayApp:
 
         self.save_btn = ttk.Button(fr, text='Сохранить смену', command=self.on_save_click)
         self.save_btn.pack(fill='x', pady=(14, 2))
+
+        # Подсказка внизу окна: окно само свернётся в трей, как открыть обратно
+        hint = tk.Label(fr, text=('После «Сохранить» окно само свернётся в трей — это нормально, программа продолжит работать. '
+                                  'Чтобы открыть снова: нажмите стрелку ^ возле часов (справа внизу) и дважды кликните значок ПВЗ %s. '
+                                  'Чтобы добавить вторую смену — откройте программу из трея и нажмите вверху «+ Вторая смена».'
+                                  % self.info['short']),
+                        wraplength=420, justify='left', bg='#fef9c3', fg='#854d0e', padx=10, pady=8, anchor='w')
+        hint.pack(fill='x', pady=(12, 0))
+        ttk.Button(fr, text='Инструкция с картинками: как открыть программу из трея',
+                   command=self.open_help).pack(anchor='w', pady=(8, 0))
         self.warning_label.pack_forget()
         return fr
 
@@ -798,7 +850,7 @@ class TrayApp:
         if mins is not None:
             var.set(fmt_hm(mins))
 
-    def on_time_edited(self):
+    def _reset_confirm(self):
         self._confirm_done = False
         self._hold_start_ts = None
         if self._hold_job:
@@ -810,37 +862,100 @@ class TrayApp:
         if hasattr(self, 'hold_bar'):
             self.hold_bar['value'] = 0
             self.hold_label.config(text='Удерживайте кнопку 10 секунд, чтобы подтвердить короткую смену')
+
+    def _mark_typed(self):
+        self.slot_typed[self.current_slot] = True
+        self._user_typed_time = True
+
+    def on_time_edited(self):
+        self._reset_confirm()
         self.refresh_shift_state()
+
+    def today_shifts(self):
+        if not self.data or not self.current_employee_id:
+            return []
+        return day_shifts(self.data, self.current_employee_id, today_str(), self.point)
+
+    def slot_shift(self, slot):
+        lst = self.today_shifts()
+        return lst[slot - 1] if len(lst) >= slot else None
+
+    def switch_slot(self, slot):
+        if self._busy or slot not in (1, 2) or slot == self.current_slot:
+            return
+        self.slot_values[self.current_slot] = (self.start_var.get(), self.end_var.get())
+        self.current_slot = slot
+        self.load_slot_values(slot)
+        self.update_slot_switcher()
+        self.refresh_shift_state()
+
+    def update_slot_switcher(self):
+        if not hasattr(self, 'slot1_btn'):
+            return
+        lst = self.today_shifts()
+        has1, has2 = len(lst) >= 1, len(lst) >= 2
+        active = {'bg': '#047857', 'fg': 'white', 'activebackground': '#065f46'}
+        idle = {'bg': '#e2e8f0', 'fg': '#1f2937', 'activebackground': '#cbd5e1'}
+        st1 = active if self.current_slot == 1 else idle
+        self.slot1_btn.config(text='1-я смена' + (' ✓' if has1 else ''),
+                              state='disabled' if self._busy else 'normal', **st1)
+        if has2:
+            txt2, state2 = '2-я смена ✓', 'normal'
+        elif has1:
+            txt2, state2 = '+ Вторая смена', 'disabled' if self._busy else 'normal'
+        else:
+            txt2, state2 = 'Вторая смена — сначала первую', 'disabled'
+        st2 = active if self.current_slot == 2 else idle
+        self.slot2_btn.config(text=txt2, state=state2, **st2)
+
+    def load_slot_values(self, slot):
+        sh = self.slot_shift(slot)
+        if sh:
+            self.start_var.set(sh.get('start', '09:00'))
+            self.end_var.set(sh.get('end', '21:00'))
+            self.existing_label.config(
+                text='Это %d-я смена на сегодня: %s–%s. Можно поправить время и сохранить.' % (
+                    slot, sh.get('start', ''), sh.get('end', '')), foreground='#b45309')
+            return
+        if self.slot_typed.get(slot):
+            sv, ev = self.slot_values.get(slot, ('09:00', '21:00'))
+            self.start_var.set(sv)
+            self.end_var.set(ev)
+        elif slot == 2:
+            first = self.slot_shift(1)
+            self.start_var.set((first or {}).get('end', '09:00'))
+            self.end_var.set('21:00')
+        else:
+            self.start_var.set('09:00')
+            self.end_var.set('21:00')
+        if slot == 2:
+            first = self.slot_shift(1)
+            if first:
+                self.existing_label.config(
+                    text='Добавляете вторую смену. Первая сегодня: %s–%s.' % (first.get('start', ''), first.get('end', '')),
+                    foreground='#64748b')
+            else:
+                self.existing_label.config(text='Сначала укажите и сохраните первую смену.', foreground='#64748b')
+        else:
+            self.existing_label.config(text='Сегодня смен ещё нет — укажите время первой смены.', foreground='#64748b')
 
     def enter_shift_screen(self):
         emp = find_employee(self.data, self.current_employee_id) if self.data else None
         name = emp.get('name', '') if emp else ''
         self.shift_emp_label.config(text='%s · ПВЗ %s' % (name or 'Сотрудник', self.info['short']))
-        self._user_typed_time = False
-        self.prefill_times()
+        # окно всегда открывается с изменения первой смены
+        self.current_slot = 1
+        self.load_slot_values(1)
+        self.update_slot_switcher()
         self.refresh_shift_state()
 
-    def prefill_times(self):
-        if self.data is None or not self.current_employee_id:
-            self.existing_label.config(text='')
-            return
-        sh = find_shift(self.data, self.current_employee_id, today_str(), self.point)
-        if sh:
-            self.start_var.set(sh.get('start', '09:00'))
-            self.end_var.set(sh.get('end', '21:00'))
-            self.existing_label.config(
-                text='На сегодня уже есть смена: %s–%s. Можно поправить время ниже и сохранить снова.' % (sh.get('start', ''), sh.get('end', '')))
-        else:
-            self.existing_label.config(text='')
-
     def current_base_pay(self):
-        if self.data is not None and self.current_employee_id:
-            sh = find_shift(self.data, self.current_employee_id, today_str(), self.point)
-            if sh and sh.get('basePay'):
-                try:
-                    return int(sh['basePay'])
-                except (TypeError, ValueError):
-                    pass
+        sh = self.slot_shift(self.current_slot)
+        if sh and sh.get('basePay'):
+            try:
+                return int(sh['basePay'])
+            except (TypeError, ValueError):
+                pass
         return point_base_pay(self.data, self.point)
 
     def refresh_shift_state(self):
@@ -931,6 +1046,11 @@ class TrayApp:
         if cls == 'suspicious' and not self._confirm_done:
             self.refresh_shift_state()
             return
+        slot = self.current_slot
+        if slot == 2 and self.slot_shift(1) is None:
+            self.set_status('Сначала сохраните первую смену, потом можно добавить вторую (кнопка вверху окна).')
+            self.switch_slot(1)
+            return
         start_hm, end_hm = fmt_hm(s_min), fmt_hm(e_min)
         date_str = today_str()
         emp_id = self.current_employee_id
@@ -940,6 +1060,7 @@ class TrayApp:
         self.normalize_time_var(self.end_var)
         self._busy = True
         self.save_btn.config(state='disabled')
+        self.update_slot_switcher()
         self.set_status('Отправляю смену на GitHub…')
         token = self.cfg.get('token')
 
@@ -947,20 +1068,24 @@ class TrayApp:
             if not token:
                 self.events.put(('saved_err', '__NOTOKEN__'))
                 return
-            message = 'Смена %s: %s %s %s–%s (трей-программа ПВЗ)' % (
-                self.info['short'], name, date_str, start_hm, end_hm)
+            message = 'Смена №%d (%s): %s %s %s–%s (трей-программа ПВЗ)' % (
+                slot, self.info['short'], name, date_str, start_hm, end_hm)
             try:
-                new_data = self.gh_client().save_shift(self.point, emp_id, date_str, start_hm, end_hm, message)
-                self.events.put(('saved_ok', (new_data, emp_id, date_str, start_hm, end_hm)))
+                new_data = self.gh_client().save_shift(self.point, emp_id, date_str, start_hm, end_hm, message, slot=slot)
+                self.events.put(('saved_ok', (new_data, emp_id, date_str, start_hm, end_hm, slot)))
             except Exception as e:
-                self.events.put(('saved_err', (str(e), emp_id, date_str, start_hm, end_hm)))
+                self.events.put(('saved_err', (str(e), emp_id, date_str, start_hm, end_hm, slot)))
 
         threading.Thread(target=worker, daemon=True).start()
 
     def on_saved_ok(self, payload):
-        new_data, emp_id, date_str, start_hm, end_hm = payload
+        new_data, emp_id, date_str, start_hm, end_hm, slot = payload
         self.data = new_data
         self._busy = False
+        self.slot_typed[slot] = False
+        self.slot_values[slot] = (start_hm, end_hm)
+        if slot == 1 and not self.slot_typed.get(2):
+            self.slot_values[2] = (end_hm, '21:00')
         try:
             save_json_file(CACHE_FILE, new_data)
         except Exception:
@@ -968,24 +1093,27 @@ class TrayApp:
         with self._state_lock:
             self.state['employeeId'] = emp_id
         self.save_state()
-        self.set_status('Сохранено на GitHub ✓ Сайт уже видит смену: %s–%s.' % (start_hm, end_hm))
-        self.tray_notify('Смена сохранена и отправлена на GitHub ✓')
+        self.set_status('Сохранено на GitHub ✓ Сайт уже видит смену №%d: %s–%s. Окно сворачивается в трей.' % (slot, start_hm, end_hm))
+        self.tray_notify('Смена №%d сохранена и отправлена на GitHub ✓' % slot)
+        self.update_slot_switcher()
         self.root.after(1200, self.hide_window)
 
     def on_saved_err(self, payload):
         self._busy = False
-        self.save_btn.config(state='normal')
+        self.update_slot_switcher()
+        self.refresh_shift_state()
         if payload == '__NOTOKEN__':
             self.set_status('Не указан токен GitHub. Откройте «Настройки GitHub…» (из этого окна или из трея) '
                             'и вставьте токен — без него смены не отправятся на сайт.')
             self.show_frame('settings')
             return
-        _msg, emp_id, date_str, start_hm, end_hm = payload
+        _msg, emp_id, date_str, start_hm, end_hm, slot = payload
         with self._pending_lock:
             items = [it for it in load_pending()
-                     if not (it.get('employeeId') == emp_id and it.get('date') == date_str and it.get('point') == self.point)]
+                     if not (it.get('employeeId') == emp_id and it.get('date') == date_str
+                             and it.get('point') == self.point and it.get('slot', 1) == slot)]
             items.append({'point': self.point, 'employeeId': emp_id, 'date': date_str,
-                          'start': start_hm, 'end': end_hm})
+                          'start': start_hm, 'end': end_hm, 'slot': slot})
             save_pending(items)
         self.set_status('Нет связи с GitHub. Смена сохранена на этом компьютере и отправится автоматически, '
                         'как только появится интернет.')
@@ -1003,11 +1131,10 @@ class TrayApp:
             emp = find_employee(data, self.current_employee_id) if self.current_employee_id else None
             if emp:
                 self.shift_emp_label.config(text='%s · ПВЗ %s' % (emp.get('name', ''), self.info['short']))
-                if not self._user_typed_time:
-                    self.prefill_times()
+                self.update_slot_switcher()
+                if not self.slot_typed.get(self.current_slot):
+                    self.load_slot_values(self.current_slot)
                 self.refresh_shift_state()
-            elif self.current_employee_id and self.current_screen == 'shift' and self._user_typed_time is False:
-                pass
 
     def on_data_error(self, msg):
         if self.data is None:

@@ -827,7 +827,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
         '<div class="panel-head"><h2>Зарплата сотрудников</h2>' +
           '<div class="month"><button data-act="prev" aria-label="Предыдущий месяц">‹</button><span>' + esc(monthLabel(view.month)) + '</span><button data-act="next" aria-label="Следующий месяц">›</button></div></div>' +
         table +
-        '<p class="note">Сотрудник на оба пункта появляется в таблице дважды: в группе WB и в группе Ozon. Сумма за 12 часов задаётся у самого пункта в заголовке группы. На один день у сотрудника на пункте только одна смена: если она уже добавлена, её можно только изменить или удалить. Зарплата считается по фактическому времени: сумма за 12 ч делится пропорционально отработанным часам (например, 6 ч из 12 — половина суммы).</p>' +
+        '<p class="note">Сотрудник на оба пункта появляется в таблице дважды: в группе WB и в группе Ozon. Сумма за 12 часов задаётся у самого пункта в заголовке группы. На один день у сотрудника на пункте не более двух смен: вторую можно добавить там же, обе можно изменить или удалить. Зарплата считается по фактическому времени: сумма за 12 ч делится пропорционально отработанным часам (например, 6 ч из 12 — половина суммы).</p>' +
       '</section>' +
       '<div class="actions-row">' +
         '<button class="btn outline" data-act="add-emp">Добавить сотрудника</button>' +
@@ -1008,27 +1008,27 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       var pt = isPoint(parts[1]) ? parts[1] : (emp ? empPoints(emp)[0] : 'wb');
       return { emp: emp, point: pt };
     }
-    function existingShift() {
+    function dayShifts() {
       var sel = selected();
-      if (!sel.emp || !E.date.value) return null;
-      return data.shifts.filter(function (s) { return s.employeeId === sel.emp.id && s.date === E.date.value && shiftPoint(sel.emp, s) === sel.point; })[0] || null;
+      if (!sel.emp || !E.date.value) return [];
+      return data.shifts.filter(function (s) { return s.employeeId === sel.emp.id && s.date === E.date.value && shiftPoint(sel.emp, s) === sel.point; });
     }
     function upd() {
       var sel = selected();
-      var existing = existingShift();
-      if (existing && sel.emp) {
-        $('#pv-l', el).textContent = 'Смена уже добавлена: ' + existing.start + '–' + existing.end + ' · измените её в таблице';
-        $('#pv-r', el).textContent = money(shiftPayAmount(sel.emp, existing));
+      var list = dayShifts();
+      if (list.length >= 2 && sel.emp) {
+        $('#pv-l', el).textContent = 'Две смены уже добавлены — это максимум на день';
+        $('#pv-r', el).textContent = money(list.reduce(function (sum, s) { return sum + shiftPayAmount(sel.emp, s); }, 0));
         addBtn.disabled = true;
-        addBtn.textContent = 'Смена уже добавлена';
+        addBtn.textContent = 'Две смены добавлены';
         return;
       }
       addBtn.disabled = false;
-      addBtn.textContent = 'Добавить з/п';
+      addBtn.textContent = list.length === 1 ? 'Добавить вторую смену' : 'Добавить з/п';
       var m = shiftMinutes(E.start.value, E.end.value);
       var pay = sel.emp ? payForMinutes(sel.emp, sel.point, m) : 0;
       var kind = m >= FULL_SHIFT_MINUTES ? 'полная смена 12 ч' : 'неполная смена';
-      $('#pv-l', el).textContent = fmtDur(m) + ' · ' + kind + (sel.emp ? ' · ' + sel.emp.name + ' · ' + POINTS[sel.point].label : '');
+      $('#pv-l', el).textContent = (list.length === 1 ? 'вторая смена · ' : '') + fmtDur(m) + ' · ' + kind + (sel.emp ? ' · ' + sel.emp.name + ' · ' + POINTS[sel.point].label : '');
       $('#pv-r', el).textContent = money(pay);
     }
     f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
@@ -1082,9 +1082,9 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       if (!list.length) {
         listEl.innerHTML = '<li><span style="color:#64748b">Смен пока нет — добавьте первую ниже.</span></li>';
       } else {
-        listEl.innerHTML = list.map(function (s) {
+        listEl.innerHTML = list.map(function (s, idx) {
           var m = shiftMinutes(s.start, s.end);
-          return '<li data-sid="' + esc(s.id) + '"><span><span class="badge ' + shiftPoint(emp, s) + '"><i></i>' + POINTS[shiftPoint(emp, s)].short + '</span> <span class="shift-times"><input type="time" class="shift-start" data-shift-start="' + esc(s.id) + '" value="' + esc(s.start) + '" aria-label="С"><span>–</span><input type="time" class="shift-end" data-shift-end="' + esc(s.id) + '" value="' + esc(s.end) + '" aria-label="До"></span> · <span class="shift-dur">' + fmtDur(m) + '</span> · <b style="color:#047857">' + money(shiftPayAmount(emp, s)) + '</b></span>' +
+          return '<li data-sid="' + esc(s.id) + '"><span><b style="color:#334155">Смена ' + (idx + 1) + ':</b> <span class="badge ' + shiftPoint(emp, s) + '"><i></i>' + POINTS[shiftPoint(emp, s)].short + '</span> <span class="shift-times"><input type="time" class="shift-start" data-shift-start="' + esc(s.id) + '" value="' + esc(s.start) + '" aria-label="С"><span>–</span><input type="time" class="shift-end" data-shift-end="' + esc(s.id) + '" value="' + esc(s.end) + '" aria-label="До"></span> · <span class="shift-dur">' + fmtDur(m) + '</span> · <b style="color:#047857">' + money(shiftPayAmount(emp, s)) + '</b></span>' +
             '<span class="row-actions">' +
             '<button type="button" class="mini-btn danger" data-del="' + esc(s.id) + '" title="Удалить смену">✕</button></span></li>';
         }).join('');
@@ -1129,7 +1129,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     f.addEventListener('submit', function (ev) {
       ev.preventDefault();
       if (!E.start.value || !E.end.value) return;
-      if (dayShifts().length) { toast('Смена уже добавлена — измените её в списке выше'); refresh(); return; }
+      if (dayShifts().length >= 2) { toast('Две смены уже добавлены — это максимум на день на этом пункте'); refresh(); return; }
       var pt = curPoint();
       data.shifts.push({ id: uid(), employeeId: empId, date: date, start: E.start.value, end: E.end.value, point: pt, basePay: pointBasePay(pt) });
       view.month = monthOf(date);
