@@ -14,17 +14,6 @@
       "shiftPay": 2000
     },
     {
-      "id": "e3",
-      "name": "Лера",
-      "points": [
-        "ozon"
-      ],
-      "shiftPayByPoint": {
-        "ozon": 1500
-      },
-      "shiftPay": 1500
-    },
-    {
       "id": "e4",
       "name": "Анна",
       "points": [
@@ -37,5 +26,5 @@
     }
   ],
   "shifts": [],
-  "updatedAt": null
+  "updatedAt": "2026-12-30T05:35:13.653Z"
 }
