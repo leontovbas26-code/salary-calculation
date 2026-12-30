@@ -40,7 +40,7 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Host ""
 Write-Host "Собираю PVZ-WB.exe (компьютер WB)..."
-& python -m PyInstaller --noconfirm --onefile --windowed --name PVZ-WB --icon icon-wb.ico pvz_wb_main.py
+& python -m PyInstaller --noconfirm --onefile --windowed --name PVZ-WB --icon icon-wb.ico --add-data "help;help" pvz_wb_main.py
 if (($LASTEXITCODE -ne 0) -or (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'dist\PVZ-WB.exe')))) {
     Write-Host "ОШИБКА сборки PVZ-WB.exe. Смотрите сообщение выше." -ForegroundColor Red
     exit 1
@@ -48,7 +48,7 @@ if (($LASTEXITCODE -ne 0) -or (-not (Test-Path -LiteralPath (Join-Path $PSScript
 
 Write-Host ""
 Write-Host "Собираю PVZ-Ozon.exe (компьютер Ozon)..."
-& python -m PyInstaller --noconfirm --onefile --windowed --name PVZ-Ozon --icon icon-ozon.ico pvz_ozon_main.py
+& python -m PyInstaller --noconfirm --onefile --windowed --name PVZ-Ozon --icon icon-ozon.ico --add-data "help;help" pvz_ozon_main.py
 if (($LASTEXITCODE -ne 0) -or (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'dist\PVZ-Ozon.exe')))) {
     Write-Host "ОШИБКА сборки PVZ-Ozon.exe. Смотрите сообщение выше." -ForegroundColor Red
     exit 1
