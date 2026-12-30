@@ -58,6 +58,47 @@ CONFIRM_SECONDS = 10          # сколько секунд удерживать
 CHECK_INTERVAL = 15           # секунд: как часто проверять «пора ли открываться»
 FULL_SHIFT_MINUTES = 720      # 12 часов — базовая смена
 MAX_SHIFTS_PER_DAY = 2        # максимум смен одного сотрудника в день на пункте
+
+# Цвета сайта (index.html): фон, карточки, кнопки, бейджи пунктов
+SITE_BG = '#f1f5f4'
+CARD_BG = '#ffffff'
+CARD_BORDER = '#eef2f1'
+INK = '#0f172a'
+MUTED = '#64748b'
+GREEN = '#047857'
+GREEN_DARK = '#065f46'
+GREEN_DEEP = '#064e3b'
+GREEN_SOFT = '#ecfdf5'
+INPUT_BG = '#f8fafc'
+INPUT_BORDER = '#e2e8f0'
+GRAY_BG = '#f1f5f9'
+WARN_BG = '#fffbeb'
+WARN_FG = '#78350f'
+WARN_BORDER = '#fcd34d'
+ERR_BG = '#fff1f2'
+ERR_FG = '#9f1239'
+ERR_BORDER = '#fda4af'
+POINT_BADGE = {
+    'wb':   {'bg': '#fae8ff', 'fg': '#a21caf'},
+    'ozon': {'bg': '#dbeafe', 'fg': '#1d4ed8'},
+}
+HERO_STOPS = [(6, 78, 59), (6, 95, 70), (15, 118, 110)]  # #064e3b -> #065f46 -> #0f766e
+
+
+def make_button(parent, text, command, kind='primary', size=12, **kw):
+    """Кнопка в стиле сайта: primary — зелёная, outline — белая с зелёной рамкой, gray — серая."""
+    styles = {
+        'primary': dict(bg=GREEN, fg='#ffffff', activebackground=GREEN_DARK, activeforeground='#ffffff',
+                        disabledforeground='#a7f3d0'),
+        'outline': dict(bg='#ffffff', fg=GREEN_DARK, activebackground=GREEN_SOFT, activeforeground=GREEN_DARK,
+                        disabledforeground='#94a3b8'),
+        'gray': dict(bg=GRAY_BG, fg='#334155', activebackground='#e2e8f0', activeforeground='#1e293b',
+                     disabledforeground='#94a3b8'),
+    }
+    st = dict(styles.get(kind, styles['primary']))
+    st.update(kw)
+    return tk.Button(parent, text=text, command=command, font=('Segoe UI', size, 'bold'),
+                     relief='flat', bd=0, padx=16, pady=8, cursor='hand2', **st)
 SECRET_LETTERS = ('z', 'я')   # секретная клавиша: Z в английской раскладке = Я в русской
 SECRET_PRESSES = 3            # нажать секретную букву подряд столько раз — открыть настройки
 SECRET_WINDOW = 2.0           # секунд между нажатиями, иначе счётчик сбрасывается
@@ -480,14 +521,14 @@ class TrayApp:
         lbl = getattr(self, 'status_label', None)
         if lbl is not None:
             colors = {
-                'info': ('#e2e8f0', '#334155'),
-                'ok': ('#dcfce7', '#166534'),
-                'warn': ('#fef3c7', '#92400e'),
-                'err': ('#fee2e2', '#991b1b'),
+                'info': (GRAY_BG, '#334155', INPUT_BORDER),
+                'ok': (GREEN_SOFT, GREEN_DARK, '#a7f3d0'),
+                'warn': (WARN_BG, WARN_FG, WARN_BORDER),
+                'err': (ERR_BG, ERR_FG, ERR_BORDER),
             }
-            bg, fg = colors.get(kind, colors['info'])
+            bg, fg, border = colors.get(kind, colors['info'])
             try:
-                lbl.config(bg=bg, fg=fg)
+                lbl.config(bg=bg, fg=fg, highlightbackground=border)
             except Exception:
                 pass
 
@@ -656,6 +697,24 @@ class TrayApp:
             self.show_frame('settings')
 
     # ----- окно -----
+    def _draw_top_strip_event(self, event):
+        if event.width and abs(event.width - getattr(self, '_strip_w', 0)) > 2:
+            self._strip_w = event.width
+            self._draw_top_strip(event.width)
+
+    def _draw_top_strip(self, width):
+        c = self.top_strip
+        c.delete('all')
+        stops = HERO_STOPS
+        for x in range(max(1, width)):
+            t = x / max(1, width - 1)
+            if t < 0.5:
+                a, b, u = stops[0], stops[1], t * 2
+            else:
+                a, b, u = stops[1], stops[2], (t - 0.5) * 2
+            col = '#%02x%02x%02x' % tuple(round(a[i] + (b[i] - a[i]) * u) for i in range(3))
+            c.create_line(x, 0, x, 8, fill=col, width=1)
+
     def build_ui(self):
         root = tk.Tk()
         self.root = root
@@ -663,12 +722,28 @@ class TrayApp:
         root.resizable(False, False)
         root.protocol('WM_DELETE_WINDOW', self.hide_window)
 
-        main = ttk.Frame(root, padding=16)
+        try:
+            import tkinter.font as tkfont
+            tkfont.nametofont('TkDefaultFont').configure(family='Segoe UI', size=11)
+        except Exception:
+            pass
+        root.option_add('*background', CARD_BG)
+        root.option_add('*foreground', INK)
+        style = ttk.Style(root)
+        style.configure('Site.Horizontal.TProgressbar', background=GREEN, troughcolor=GRAY_BG,
+                        bordercolor=INPUT_BORDER, lightcolor=GREEN, darkcolor=GREEN_DARK)
+        root.configure(bg=SITE_BG)
+        main = tk.Frame(root, bg=SITE_BG, padx=14, pady=10)
         main.pack(fill='both', expand=True)
+        self.top_strip = tk.Canvas(main, height=8, bg=GREEN_DEEP, highlightthickness=0, bd=0)
+        self.top_strip.pack(fill='x', pady=(0, 10))
+        self._strip_w = 0
+        self.top_strip.bind('<Configure>', self._draw_top_strip_event)
         self.status_var = tk.StringVar(value='● Соединение с GitHub…')
         self.status_label = tk.Label(main, textvariable=self.status_var, wraplength=408, justify='left',
-                                     anchor='w', padx=10, pady=6, bg='#e2e8f0', fg='#334155',
-                                     font=('TkDefaultFont', 10, 'bold'))
+                                     anchor='w', padx=10, pady=6, bg=GRAY_BG, fg='#334155',
+                                     font=('Segoe UI', 10, 'bold'), highlightthickness=1,
+                                     highlightbackground=INPUT_BORDER)
         self.status_label.pack(side='bottom', pady=(10, 0), fill='x')
 
         self.frames['emp'] = self.build_emp_frame(main)
@@ -690,7 +765,7 @@ class TrayApp:
 
     def show_frame(self, name):
         self.current_screen = name
-        sizes = {'emp': (400, 480), 'shift': (440, 670), 'settings': (480, 600), 'instruction': (440, 680)}
+        sizes = {'emp': (400, 500), 'shift': (440, 695), 'settings': (480, 620), 'instruction': (440, 705)}
         for fname, fr in self.frames.items():
             if fname == name:
                 fr.pack(fill='both', expand=True)
@@ -774,30 +849,29 @@ class TrayApp:
 
     # ----- экран выбора сотрудника -----
     def build_emp_frame(self, parent):
-        fr = ttk.Frame(parent)
-        ttk.Label(fr, text='ПВЗ %s (%s)' % (self.info['short'], self.info['label']),
-                  font=('TkDefaultFont', 14, 'bold')).pack(anchor='w')
-        ttk.Label(fr, text='Сегодня: %s' % today_label(), foreground='#475569').pack(anchor='w', pady=(2, 10))
-        ttk.Label(fr, text='Кто работает на этом пункте? Выберите себя:').pack(anchor='w')
+        fr = tk.Frame(parent, bg=CARD_BG, highlightbackground=CARD_BORDER, highlightthickness=1, padx=14, pady=10)
+        tk.Label(fr, text='ПВЗ %s (%s)' % (self.info['short'], self.info['label']),
+                  font=('Segoe UI', 17, 'bold')).pack(anchor='w')
+        tk.Label(fr, text='Сегодня: %s' % today_label(), foreground='#475569').pack(anchor='w', pady=(2, 10))
+        tk.Label(fr, text='Кто работает на этом пункте? Выберите себя:').pack(anchor='w')
 
-        self.emp_list = tk.Listbox(fr, height=8, font=('TkDefaultFont', 12), activestyle='none', exportselection=False)
+        self.emp_list = tk.Listbox(fr, height=8, font=('Segoe UI', 12), activestyle='none', exportselection=False, bg='#ffffff', fg=INK, relief='flat', bd=0, highlightthickness=2, highlightbackground=INPUT_BORDER, highlightcolor=GREEN, selectbackground=GREEN_SOFT, selectforeground=INK)
         self.emp_list.pack(fill='both', expand=True, pady=8)
         self.emp_list.bind('<Double-Button-1>', lambda e: self.emp_continue())
         self.emp_list.bind('<<ListboxSelect>>', lambda e: self.emp_enable_button())
 
-        self.emp_hint = ttk.Label(fr, text='', wraplength=380, foreground='#b45309')
+        self.emp_hint = tk.Label(fr, text='', wraplength=380, foreground='#b45309')
         self.emp_hint.pack(anchor='w', pady=(0, 6))
 
-        self.emp_continue_btn = ttk.Button(fr, text='Продолжить', command=self.emp_continue, state='disabled')
+        self.emp_continue_btn = make_button(fr, 'Продолжить', self.emp_continue, 'primary', state='disabled')
         self.emp_continue_btn.pack(fill='x', pady=2)
-        ttk.Label(fr, text='После выбора откроется окно, где нужно указать время работы и нажать «Сохранить». '
+        tk.Label(fr, text='После выбора откроется окно, где нужно указать время работы и нажать «Сохранить». '
                            'Окно само свернётся в трей — открыть его обратно можно значком у часов.',
                   wraplength=380, foreground='#64748b').pack(anchor='w', pady=(6, 0))
-        ttk.Button(fr, text='Инструкция с картинками: как открыть программу из трея',
-                   command=lambda: self.open_instruction('view')).pack(anchor='w', pady=(8, 0))
-        row = ttk.Frame(fr)
+        make_button(fr, 'Инструкция с картинками: как открыть программу из трея', lambda: self.open_instruction('view'), 'outline', size=11).pack(anchor='w', pady=(8, 0))
+        row = tk.Frame(fr)
         row.pack(fill='x', pady=(10, 0))
-        ttk.Button(row, text='Обновить список', command=self.refresh_data_async).pack(side='left')
+        make_button(row, 'Обновить список', self.refresh_data_async, 'gray', size=11).pack(side='left')
         return fr
 
     def enter_emp_screen(self):
@@ -852,41 +926,46 @@ class TrayApp:
 
     # ----- экран ввода времени -----
     def build_shift_frame(self, parent):
-        fr = ttk.Frame(parent)
-        head = ttk.Frame(fr)
+        fr = tk.Frame(parent, bg=CARD_BG, highlightbackground=CARD_BORDER, highlightthickness=1, padx=14, pady=10)
+        head = tk.Frame(fr)
         head.pack(fill='x')
-        self.shift_emp_label = ttk.Label(head, text='', font=('TkDefaultFont', 14, 'bold'))
+        self.shift_emp_label = tk.Label(head, text='', font=('Segoe UI', 17, 'bold'))
         self.shift_emp_label.pack(side='left')
-        ttk.Button(head, text='Сменить сотрудника', command=lambda: self.show_frame('emp')).pack(side='right')
+        _badge = POINT_BADGE[self.point]
+        tk.Label(head, text=self.info['short'], bg=_badge['bg'], fg=_badge['fg'],
+                 font=('Segoe UI', 10, 'bold'), padx=8, pady=2).pack(side='left', padx=(8, 0))
+        make_button(head, 'Сменить сотрудника', lambda: self.show_frame('emp'), 'gray', size=11).pack(side='right')
 
         # Переключатель смен вверху окна: 1-я смена / вторая смена (максимум две в день)
-        switcher = ttk.Frame(fr)
-        switcher.pack(fill='x', pady=(10, 0))
-        self.slot1_btn = tk.Button(switcher, text='1-я смена', font=('TkDefaultFont', 11, 'bold'), pady=6,
+        switcher = tk.Frame(fr, bg=GRAY_BG, padx=4, pady=4)
+        switcher.pack(fill='x', pady=(8, 0))
+        self.slot1_btn = tk.Button(switcher, text='1-я смена', font=('Segoe UI', 11, 'bold'), pady=6, relief='flat', bd=0, cursor='hand2',
                                    command=lambda: self.switch_slot(1))
-        self.slot2_btn = tk.Button(switcher, text='+ Вторая смена', font=('TkDefaultFont', 11, 'bold'), pady=6,
+        self.slot2_btn = tk.Button(switcher, text='+ Вторая смена', font=('Segoe UI', 11, 'bold'), pady=6, relief='flat', bd=0, cursor='hand2',
                                    command=lambda: self.switch_slot(2))
         self.slot1_btn.pack(side='left', fill='x', expand=True, padx=(0, 4))
         self.slot2_btn.pack(side='left', fill='x', expand=True, padx=(4, 0))
 
-        ttk.Label(fr, text='Дата: %s — берётся с этого компьютера автоматически' % today_label(),
+        tk.Label(fr, text='Дата: %s — берётся с этого компьютера автоматически' % today_label(),
                   foreground='#475569').pack(anchor='w', pady=(6, 2))
 
-        self.existing_label = ttk.Label(fr, text='', wraplength=420, foreground='#b45309')
+        self.existing_label = tk.Label(fr, text='', wraplength=420, foreground='#b45309')
         self.existing_label.pack(anchor='w', pady=(2, 0))
 
-        form = ttk.Frame(fr)
-        form.pack(anchor='w', pady=(10, 0))
-        ttk.Label(form, text='Начало работы').grid(row=0, column=0, sticky='w')
-        ttk.Label(form, text='Конец работы').grid(row=0, column=1, sticky='w', padx=(12, 0))
+        form = tk.Frame(fr)
+        form.pack(anchor='w', pady=(6, 0))
+        tk.Label(form, text='Начало работы').grid(row=0, column=0, sticky='w')
+        tk.Label(form, text='Конец работы').grid(row=0, column=1, sticky='w', padx=(12, 0))
         self.start_var = tk.StringVar(value='09:00')
         self.end_var = tk.StringVar(value='21:00')
-        big = ('TkDefaultFont', 20, 'bold')
-        self.start_entry = ttk.Entry(form, textvariable=self.start_var, width=7, font=big, justify='center')
-        self.end_entry = ttk.Entry(form, textvariable=self.end_var, width=7, font=big, justify='center')
+        big = ('Segoe UI', 20, 'bold')
+        _entry_kw = dict(bg=INPUT_BG, fg=INK, relief='flat', bd=0, highlightthickness=2,
+                         highlightbackground=INPUT_BORDER, highlightcolor=GREEN, insertbackground=INK)
+        self.start_entry = tk.Entry(form, textvariable=self.start_var, width=7, font=big, justify='center', **_entry_kw)
+        self.end_entry = tk.Entry(form, textvariable=self.end_var, width=7, font=big, justify='center', **_entry_kw)
         self.start_entry.grid(row=1, column=0, sticky='w', pady=(2, 0))
         self.end_entry.grid(row=1, column=1, sticky='w', padx=(12, 0), pady=(2, 0))
-        ttk.Label(form, text='Формат: часы и минуты, например 09:00. '
+        tk.Label(form, text='Формат: часы и минуты, например 09:00. '
                              'Если конец раньше начала — смена считается через полночь.',
                   wraplength=420, foreground='#64748b').grid(row=2, column=0, columnspan=2, sticky='w', pady=(4, 0))
         for entry, var in ((self.start_entry, self.start_var), (self.end_entry, self.end_var)):
@@ -894,39 +973,39 @@ class TrayApp:
             entry.bind('<KeyRelease>', lambda e: self._mark_typed())
             entry.bind('<FocusOut>', lambda e, v=var: self.normalize_time_var(v))
 
-        self.preview_label = ttk.Label(fr, text='', font=('TkDefaultFont', 12), wraplength=420)
-        self.preview_label.pack(anchor='w', pady=(12, 0))
+        self.preview_label = tk.Label(fr, text='', font=('Segoe UI', 13, 'bold'), fg=GREEN_DARK, wraplength=420)
+        self.preview_label.pack(anchor='w', pady=(8, 0))
 
-        self.warning_label = tk.Label(fr, text='', wraplength=420, justify='left', font=('TkDefaultFont', 11, 'bold'),
+        self.warning_label = tk.Label(fr, text='', wraplength=420, justify='left', font=('Segoe UI', 11, 'bold'),
                                       padx=10, pady=8, anchor='w')
         self.warning_label.pack(fill='x', pady=(10, 0))
 
-        self.hold_frame = ttk.Frame(fr)
-        self.hold_label = ttk.Label(self.hold_frame, text='Удерживайте кнопку 10 секунд, чтобы подтвердить короткую смену',
+        self.hold_frame = tk.Frame(fr)
+        self.hold_label = tk.Label(self.hold_frame, text='Удерживайте кнопку 10 секунд, чтобы подтвердить короткую смену',
                                     wraplength=420)
         self.hold_label.pack(anchor='w', pady=(8, 2))
-        self.hold_bar = ttk.Progressbar(self.hold_frame, maximum=100, value=0, length=420)
+        self.hold_bar = ttk.Progressbar(self.hold_frame, maximum=100, value=0, length=420, style='Site.Horizontal.TProgressbar')
         self.hold_bar.pack(fill='x', pady=(0, 4))
         self.hold_button = tk.Button(self.hold_frame, text='Подтверждаю: работал(а) именно столько',
-                                     font=('TkDefaultFont', 11, 'bold'), pady=6)
+                                     font=('Segoe UI', 11, 'bold'), pady=8, relief='flat', bd=0, cursor='hand2',
+                                     bg=WARN_BG, fg=WARN_FG, activebackground='#fef3c7', activeforeground=WARN_FG)
         self.hold_button.pack(fill='x')
         self.hold_button.bind('<ButtonPress-1>', self.on_hold_start)
         self.hold_button.bind('<ButtonRelease-1>', self.on_hold_end)
         self.hold_frame.pack(fill='x', pady=(2, 0))
         self.hold_frame.pack_forget()
 
-        self.save_btn = ttk.Button(fr, text='Сохранить смену', command=self.on_save_click)
-        self.save_btn.pack(fill='x', pady=(14, 2))
+        self.save_btn = make_button(fr, 'Сохранить смену', self.on_save_click, 'primary', size=13)
+        self.save_btn.pack(fill='x', pady=(10, 2))
 
         # Подсказка внизу окна: окно само свернётся в трей, как открыть обратно
         hint = tk.Label(fr, text=('После «Сохранить» окно само свернётся в трей — это нормально, программа продолжит работать. '
                                   'Чтобы открыть снова: нажмите стрелку ^ возле часов (справа внизу) и дважды кликните значок ПВЗ %s. '
                                   'Чтобы добавить вторую смену — откройте программу из трея и нажмите вверху «+ Вторая смена».'
                                   % self.info['short']),
-                        wraplength=420, justify='left', bg='#fef9c3', fg='#854d0e', padx=10, pady=8, anchor='w')
-        hint.pack(fill='x', pady=(12, 0))
-        ttk.Button(fr, text='Инструкция с картинками: как открыть программу из трея',
-                   command=lambda: self.open_instruction('view')).pack(anchor='w', pady=(8, 0))
+                        wraplength=420, justify='left', bg=WARN_BG, fg=WARN_FG, padx=10, pady=8, anchor='w', highlightthickness=1, highlightbackground=WARN_BORDER)
+        hint.pack(fill='x', pady=(8, 0))
+        make_button(fr, 'Инструкция с картинками: как открыть программу из трея', lambda: self.open_instruction('view'), 'outline', size=11).pack(anchor='w', pady=(8, 0))
         self.warning_label.pack_forget()
         return fr
 
@@ -979,8 +1058,8 @@ class TrayApp:
             return
         lst = self.today_shifts()
         has1, has2 = len(lst) >= 1, len(lst) >= 2
-        active = {'bg': '#047857', 'fg': 'white', 'activebackground': '#065f46'}
-        idle = {'bg': '#e2e8f0', 'fg': '#1f2937', 'activebackground': '#cbd5e1'}
+        active = {'bg': GREEN, 'fg': '#ffffff', 'activebackground': GREEN_DARK}
+        idle = {'bg': GRAY_BG, 'fg': '#475569', 'activebackground': '#e2e8f0'}
         st1 = active if self.current_slot == 1 else idle
         self.slot1_btn.config(text='1-я смена' + (' ✓' if has1 else ''),
                               state='disabled' if self._busy else 'normal', **st1)
@@ -1062,7 +1141,7 @@ class TrayApp:
         self.preview_label.config(text='Длительность: %s · ≈ %s' % (fmt_duration(minutes), money(pay)))
         if cls == 'block':
             self.warning_label.config(
-                bg='#fee2e2', fg='#991b1b',
+                bg=ERR_BG, fg=ERR_FG, highlightbackground=ERR_BORDER,
                 text=('⛔ Слишком короткая смена: %s — меньше одного часа. '
                       'Продолжить нельзя. Похоже, время указано случайно — проверьте начало и конец работы.'
                       % fmt_duration(minutes)))
@@ -1071,7 +1150,7 @@ class TrayApp:
             self.save_btn.config(state='disabled')
         elif cls == 'suspicious':
             self.warning_label.config(
-                bg='#fef3c7', fg='#92400e',
+                bg=WARN_BG, fg=WARN_FG, highlightbackground=WARN_BORDER,
                 text=('⚠️ Подозрительно мало времени: %s. Похоже на попытку обмануть программу. '
                       'Если вы действительно работали так мало — удерживайте кнопку подтверждения 10 секунд ниже.'
                       % fmt_duration(minutes)))
@@ -1247,13 +1326,13 @@ class TrayApp:
 
     # ----- экран инструкции внутри программы -----
     def build_instruction_frame(self, parent):
-        fr = ttk.Frame(parent)
-        ttk.Label(fr, text='Как открыть программу обратно из трея', font=('TkDefaultFont', 15, 'bold')).pack(anchor='w')
-        self.instr_note = ttk.Label(fr, text='', wraplength=420, foreground='#475569')
+        fr = tk.Frame(parent, bg=CARD_BG, highlightbackground=CARD_BORDER, highlightthickness=1, padx=14, pady=10)
+        tk.Label(fr, text='Как открыть программу обратно из трея', font=('Segoe UI', 17, 'bold')).pack(anchor='w')
+        self.instr_note = tk.Label(fr, text='', wraplength=420, foreground='#475569')
         self.instr_note.pack(anchor='w', pady=(6, 10))
 
         def img_label(fname, target_w, parent_widget):
-            lbl = ttk.Label(parent_widget, text='')
+            lbl = tk.Label(parent_widget, text='')
             path = find_help_file(fname)
             if path:
                 try:
@@ -1268,32 +1347,32 @@ class TrayApp:
                     lbl.config(text='(картинка: ' + fname + ')', foreground='#64748b')
             return lbl
 
-        ttk.Label(fr, text='1. Посмотрите в правый нижний угол экрана, у часов. Красным обведена стрелочка ^ («развернуть»):',
+        tk.Label(fr, text='1. Посмотрите в правый нижний угол экрана, у часов. Красным обведена стрелочка ^ («развернуть»):',
                   wraplength=420).pack(anchor='w', pady=(4, 2))
         img_label('taskbar.png', 400, fr).pack(anchor='w', pady=(0, 8))
-        ttk.Label(fr, text='2. Нажмите стрелочку ^ — откроется панелька со значками программ:',
+        tk.Label(fr, text='2. Нажмите стрелочку ^ — откроется панелька со значками программ:',
                   wraplength=420).pack(anchor='w', pady=(4, 2))
         img_label('hidden-icons.png', 400, fr).pack(anchor='w', pady=(0, 8))
-        ttk.Label(fr, text='3. Дважды кликните наш значок: на WB — фиолетовый с буквой W, на Ozon — синий с кружком:',
+        tk.Label(fr, text='3. Дважды кликните наш значок: на WB — фиолетовый с буквой W, на Ozon — синий с кружком:',
                   wraplength=420).pack(anchor='w', pady=(4, 2))
-        icons_row = ttk.Frame(fr)
+        icons_row = tk.Frame(fr)
         icons_row.pack(anchor='w', pady=(0, 4))
         img_label('icon-wb.png', 90, icons_row).pack(side='left', padx=(0, 6))
-        ttk.Label(icons_row, text='WB').pack(side='left', padx=(0, 18))
+        tk.Label(icons_row, text='WB').pack(side='left', padx=(0, 18))
         img_label('icon-ozon.png', 90, icons_row).pack(side='left', padx=(0, 6))
-        ttk.Label(icons_row, text='Ozon').pack(side='left')
+        tk.Label(icons_row, text='Ozon').pack(side='left')
 
-        self.instr_continue_btn = ttk.Button(fr, text='Продолжить', command=self.on_instruction_continue)
+        self.instr_continue_btn = make_button(fr, 'Продолжить', self.on_instruction_continue, 'primary')
         self.instr_continue_btn.pack(fill='x', pady=(12, 0))
-        self.instr_back_btn = ttk.Button(fr, text='Назад', command=self.on_instruction_back)
+        self.instr_back_btn = make_button(fr, 'Назад', self.on_instruction_back, 'outline', size=11)
         self.instr_back_btn.pack(fill='x', pady=(6, 0))
         return fr
 
     # ----- экран настроек -----
     def build_settings_frame(self, parent):
-        fr = ttk.Frame(parent)
-        ttk.Label(fr, text='Настройки GitHub', font=('TkDefaultFont', 14, 'bold')).pack(anchor='w')
-        ttk.Label(fr, text='Пункт этого компьютера: %s (%s)' % (self.info['short'], self.info['label']),
+        fr = tk.Frame(parent, bg=CARD_BG, highlightbackground=CARD_BORDER, highlightthickness=1, padx=14, pady=10)
+        tk.Label(fr, text='Настройки GitHub', font=('Segoe UI', 17, 'bold')).pack(anchor='w')
+        tk.Label(fr, text='Пункт этого компьютера: %s (%s)' % (self.info['short'], self.info['label']),
                   foreground='#475569').pack(anchor='w', pady=(2, 10))
         fields = [
             ('owner', 'Владелец репозитория', 62),
@@ -1303,22 +1382,21 @@ class TrayApp:
         ]
         self.cfg_vars = {}
         for key, label, _hint in fields:
-            ttk.Label(fr, text=label).pack(anchor='w', pady=(6, 0))
+            tk.Label(fr, text=label).pack(anchor='w', pady=(6, 0))
             var = tk.StringVar(value=str(self.cfg.get(key, '')))
             self.cfg_vars[key] = var
-            entry = ttk.Entry(fr, textvariable=var, show='*' if key == 'token' else '')
+            entry = tk.Entry(fr, textvariable=var, show='*' if key == 'token' else '', bg=INPUT_BG, fg=INK, relief='flat', bd=0, highlightthickness=2, highlightbackground=INPUT_BORDER, highlightcolor=GREEN, insertbackground=INK, font=('Segoe UI', 11))
             entry.pack(fill='x')
-        ttk.Label(fr, text='Токен нужен, чтобы программа сама записывала смены в data.json на GitHub. '
+        tk.Label(fr, text='Токен нужен, чтобы программа сама записывала смены в data.json на GitHub. '
                            'Он хранится только на этом компьютере. Получить токен: на сайте нажмите '
                            '«Настройки» → «Подключить GitHub» и следуйте инструкции (тип — «Contents: чтение '
                            'и запись», только для репозитория salary-calculation).',
                   wraplength=440, foreground='#64748b').pack(anchor='w', pady=(10, 0))
-        row = ttk.Frame(fr)
+        row = tk.Frame(fr)
         row.pack(fill='x', pady=(14, 0))
-        ttk.Button(row, text='Проверить соединение', command=self.on_test_connection).pack(side='left')
-        ttk.Button(row, text='Сохранить настройки', command=self.on_save_settings).pack(side='right')
-        ttk.Button(fr, text='Назад', command=lambda: self.show_frame(
-            'shift' if self.current_employee_id else 'emp')).pack(anchor='w', pady=(10, 0))
+        make_button(row, 'Проверить соединение', self.on_test_connection, 'outline', size=11).pack(side='left')
+        make_button(row, 'Сохранить настройки', self.on_save_settings, 'primary', size=11).pack(side='right')
+        make_button(fr, 'Назад', lambda: self.show_frame('shift' if self.current_employee_id else 'emp'), 'gray', size=11).pack(anchor='w', pady=(10, 0))
         return fr
 
     def on_save_settings(self):
