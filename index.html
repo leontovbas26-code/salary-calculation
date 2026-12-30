@@ -104,6 +104,46 @@ tfoot td{border-top:2px solid #e2e8f0;background:#f8fafc;font-weight:700}
 .btn.danger{background:#e11d48;color:#fff}.btn.danger:hover{background:#be123c}
 .btn.gray{background:#f1f5f9}.btn.gray:hover{background:#e2e8f0}
 .btn:disabled{opacity:.4;cursor:not-allowed}
+/* ---------- Сетка: сотрудники × дни ---------- */
+.grid-scroll{overflow-x:auto;max-width:100%}
+.grid-table{min-width:0}
+.grid-table th,.grid-table td{padding:8px 6px;text-align:center}
+.grid-table th.day-th{min-width:58px;font-size:13px;text-transform:none;letter-spacing:0}
+.grid-table th.day-th small{display:block;font-size:11px;font-weight:500;color:#94a3b8;text-transform:capitalize}
+.grid-table th.day-th.today{background:#ecfdf5;color:#047857}
+.grid-table th.day-th.today small{color:#047857}
+.grid-table th.day-th.weekend{color:#b91c1c}
+.grid-table th.day-th.weekend small{color:#fca5a5}
+.grid-table td.day-cell{padding:6px 4px;vertical-align:middle}
+.grid-table td.day-cell.today{background:rgba(236,253,245,.55)}
+.grid-table td.day-cell.weekend{background:rgba(254,242,242,.5)}
+.grid-table td.day-cell.today.weekend{background:rgba(254,242,242,.7)}
+.grid-table .sticky-col{position:sticky;left:0;background:#fff;z-index:2;min-width:190px;text-align:left;padding-left:24px!important;box-shadow:6px 0 12px -8px rgba(15,23,42,.18)}
+.grid-table thead th.sticky-col{background:#f8fafc;z-index:3}
+.grid-table .emp-name{font-weight:700;white-space:nowrap}
+.grid-table .emp-badges{display:flex;gap:4px;margin-top:4px;flex-wrap:wrap}
+.grid-table .emp-rate{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:#64748b}
+.check{display:flex;align-items:center;gap:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 16px;margin-bottom:8px;cursor:pointer;font-size:15px}
+.check input{width:20px;height:20px;accent-color:#047857}
+.grid-table .emp-rate .rate-input{width:64px;padding:4px 6px;font-size:13px}
+.inp:disabled{opacity:.55;background:#f8fafc;color:#94a3b8}
+.day-add{width:34px;height:34px;border-radius:50%;background:#f1f5f9;color:#94a3b8;font-size:20px;line-height:1;transition:.15s}
+.day-add:hover{background:#047857;color:#fff;transform:scale(1.08)}
+.day-filled{position:relative;width:100%;min-width:52px;border-radius:10px;background:#ecfdf5;border:1px solid #a7f3d0;padding:6px 4px;font-size:12px;line-height:1.3;color:#064e3b;transition:.15s}
+.day-filled:hover{background:#d1fae5;border-color:#047857}
+.day-filled b{display:block;font-size:12px;color:#047857;white-space:nowrap}
+.day-filled .cnt{position:absolute;top:-6px;right:-6px;background:#047857;color:#fff;border-radius:999px;font-size:10px;font-weight:700;padding:1px 6px}
+.group-row td{background:#ecfdf5!important;font-weight:800;color:#064e3b;font-size:14px;padding:10px 24px!important;text-align:left}
+.group-row .grp-sub{font-weight:500;color:#64748b;font-size:12px;margin-left:8px}
+.day-list{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:8px}
+.day-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px 14px;font-size:14px}
+.day-list li .row-actions{display:flex;gap:6px}
+.mini-btn{border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;background:#fff;box-shadow:inset 0 0 0 1px #cbd5e1;color:#334155}
+.mini-btn:hover{background:#f1f5f9}
+.mini-btn.danger{color:#be123c;box-shadow:inset 0 0 0 1px #fda4af}
+.mini-btn.danger:hover{background:#fff1f2}
+.day-edit{display:grid;grid-template-columns:1fr 1fr auto auto;gap:8px;align-items:center;width:100%}
+.day-edit input{border:1px solid #cbd5e1;border-radius:8px;padding:8px;font-size:14px;width:100%}
 .foot{margin-top:40px;text-align:center;font-size:14px;color:#94a3b8}
 
 /* ---------- Окна ---------- */
@@ -171,7 +211,9 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
   /* =====================================================
      Настройки и вспомогательные функции
      ===================================================== */
-  var DEFAULT_RATE = 200;
+  var DEFAULT_SHIFT_PAY_BY_POINT = { wb: 2000, ozon: 1500 };
+  var OLD_DEFAULT_SHIFT_PAY = 2400; // прежний общий дефолт — для разовой миграции старых данных
+  var DATA_VERSION = 3;
   var LS_DATA = 'pvz-data-v2';
   var LS_CFG = 'pvz-github-cfg';
   var POINTS = {
@@ -216,7 +258,48 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     if (!m) return h + ' ч';
     return h + ' ч ' + m + ' мин';
   }
-  function pay(min, rate) { return Math.round(min / 60 * rate); }
+  function empPoints(e) {
+    if (e && Array.isArray(e.points)) {
+      var pts = e.points.filter(function (x) { return x === 'wb' || x === 'ozon'; });
+      if (pts.length) return pts;
+    }
+    if (e && (e.point === 'wb' || e.point === 'ozon')) return [e.point];
+    return ['wb'];
+  }
+  function hasPoint(e, pt) { return empPoints(e).indexOf(pt) !== -1; }
+  function isPoint(p) { return p === 'wb' || p === 'ozon'; }
+  function defaultShiftPay(point) { return DEFAULT_SHIFT_PAY_BY_POINT[isPoint(point) ? point : 'wb']; }
+  function defaultShiftPayForPoints(pts) {
+    pts = pts && pts.length ? pts : ['wb'];
+    return pts.indexOf('wb') !== -1 ? DEFAULT_SHIFT_PAY_BY_POINT.wb : DEFAULT_SHIFT_PAY_BY_POINT.ozon;
+  }
+  function legacyShiftPay(e) {
+    if (e && typeof e.shiftPay === 'number' && isFinite(e.shiftPay)) return e.shiftPay;
+    if (e && typeof e.rate === 'number' && isFinite(e.rate)) return e.rate * 12; // миграция со старой ставки в час
+    return null;
+  }
+  function empShiftPay(e, point) {
+    var pts = empPoints(e);
+    var pt = isPoint(point) ? point : (pts.length === 1 ? pts[0] : (pts.indexOf('wb') !== -1 ? 'wb' : pts[0]));
+    var byPoint = e && e.shiftPayByPoint && typeof e.shiftPayByPoint === 'object' ? e.shiftPayByPoint : {};
+    if (typeof byPoint[pt] === 'number' && isFinite(byPoint[pt])) return byPoint[pt];
+    var legacy = legacyShiftPay(e);
+    if (legacy !== null) {
+      if (pts.length === 1) return legacy;
+      return pt === 'wb' ? legacy : DEFAULT_SHIFT_PAY_BY_POINT.ozon;
+    }
+    return defaultShiftPay(pt);
+  }
+  function shiftPoint(e, s) {
+    if (s && isPoint(s.point)) return s.point;
+    return empPoints(e)[0];
+  }
+  function shiftPayAmount(e, s) { return empShiftPay(e, shiftPoint(e, s)); }
+  function pointsLabel(e) {
+    var pts = empPoints(e);
+    if (pts.length > 1) return 'WB + OZON (оба пункта)';
+    return POINTS[pts[0]].label + ' (' + POINTS[pts[0]].short + ')';
+  }
   function money(n) { return new Intl.NumberFormat('ru-RU').format(n) + '\u00a0₽'; }
 
   function toB64(str) {
@@ -235,25 +318,72 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
      ===================================================== */
   function seed() {
     return {
-      version: 1,
+      version: DATA_VERSION,
       owner: 'Мама',
       employees: [
-        { id: 'e1', name: 'Алина', point: 'wb',   rate: DEFAULT_RATE },
-        { id: 'e2', name: 'Алиса', point: 'wb',   rate: DEFAULT_RATE },
-        { id: 'e3', name: 'Лера',  point: 'ozon', rate: DEFAULT_RATE },
-        { id: 'e4', name: 'Анна',  point: 'ozon', rate: DEFAULT_RATE }
+        { id: 'e1', name: 'Алина', points: ['wb'],   shiftPayByPoint: { wb: DEFAULT_SHIFT_PAY_BY_POINT.wb },     shiftPay: DEFAULT_SHIFT_PAY_BY_POINT.wb },
+        { id: 'e3', name: 'Лера',  points: ['ozon'], shiftPayByPoint: { ozon: DEFAULT_SHIFT_PAY_BY_POINT.ozon }, shiftPay: DEFAULT_SHIFT_PAY_BY_POINT.ozon },
+        { id: 'e4', name: 'Анна',  points: ['ozon'], shiftPayByPoint: { ozon: DEFAULT_SHIFT_PAY_BY_POINT.ozon }, shiftPay: DEFAULT_SHIFT_PAY_BY_POINT.ozon }
       ],
       shifts: [],
       updatedAt: null
     };
   }
+  function normalizeEmployee(e, migrateOldDefault) {
+    e = e && typeof e === 'object' ? e : {};
+    var pts = empPoints(e);
+    var payByPoint = {};
+    pts.forEach(function (pt) { payByPoint[pt] = defaultShiftPay(pt); });
+    if (e.shiftPayByPoint && typeof e.shiftPayByPoint === 'object') {
+      pts.forEach(function (pt) {
+        var v = e.shiftPayByPoint[pt];
+        if (typeof v === 'number' && isFinite(v)) payByPoint[pt] = v;
+      });
+    } else {
+      var legacy = legacyShiftPay(e);
+      // Разовая миграция старых данных: общий дефолт 2400 ₽ заменяется
+      // дефолтами по пунктам (WB — 2000 ₽, Ozon — 1500 ₽). Ручные суммы сохраняются.
+      if (legacy !== null && !(migrateOldDefault && legacy === OLD_DEFAULT_SHIFT_PAY)) {
+        if (pts.length === 1) payByPoint[pts[0]] = legacy;
+        else if (pts.indexOf('wb') !== -1) payByPoint.wb = legacy; // для «оба пункта» старая сумма относилась к WB, Ozon остаётся 1500 ₽
+        else payByPoint[pts[0]] = legacy;
+      }
+    }
+    return {
+      id: String(e.id || uid()),
+      name: String(e.name || '').trim() || 'Без имени',
+      points: pts,
+      shiftPayByPoint: payByPoint,
+      shiftPay: payByPoint[pts[0]]
+    };
+  }
+  function normalizeShift(s, empById) {
+    s = s && typeof s === 'object' ? s : {};
+    var emp = empById ? empById[String(s.employeeId || '')] : null;
+    var pts = emp ? empPoints(emp) : [];
+    var pt = isPoint(s.point) && (!pts.length || pts.indexOf(s.point) !== -1)
+      ? s.point
+      : (pts[0] || (isPoint(s.point) ? s.point : 'wb'));
+    return {
+      id: String(s.id || uid()),
+      employeeId: String(s.employeeId || ''),
+      date: String(s.date || todayISO()),
+      start: String(s.start || '09:00'),
+      end: String(s.end || '21:00'),
+      point: pt
+    };
+  }
   function normalize(d) {
     d = d && typeof d === 'object' ? d : {};
+    var migrateOldDefault = !d.version || Number(d.version) < 2;
+    var employees = Array.isArray(d.employees) ? d.employees.map(function (e) { return normalizeEmployee(e, migrateOldDefault); }) : [];
+    var empById = {};
+    employees.forEach(function (e) { empById[e.id] = e; });
     return {
-      version: 1,
+      version: DATA_VERSION,
       owner: (d.owner && String(d.owner).trim()) || 'Мама',
-      employees: Array.isArray(d.employees) ? d.employees : [],
-      shifts: Array.isArray(d.shifts) ? d.shifts : [],
+      employees: employees,
+      shifts: Array.isArray(d.shifts) ? d.shifts.map(function (s) { return normalizeShift(s, empById); }) : [],
       updatedAt: d.updatedAt || null
     };
   }
@@ -266,8 +396,16 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
   }
   function saveLocal() { try { localStorage.setItem(LS_DATA, JSON.stringify(data)); } catch (e) {} }
 
-  var hadLocal = !!loadLocal();
   var data = loadLocal() || seed();
+  var LS_LOCAL_DIRTY = 'pvz-local-dirty-v1';
+  var localDirty = false; // на этом устройстве есть изменения, ещё не отправленные в общий data.json
+  try { localDirty = localStorage.getItem(LS_LOCAL_DIRTY) === '1'; } catch (e) {}
+  function saveLocalDirty() {
+    try {
+      if (localDirty) localStorage.setItem(LS_LOCAL_DIRTY, '1');
+      else localStorage.removeItem(LS_LOCAL_DIRTY);
+    } catch (e) {}
+  }
   var view = { filter: 'all', month: monthOf(todayISO()), expanded: null, editingName: false };
 
   /* =====================================================
@@ -312,7 +450,8 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     return e.message || 'Неизвестная ошибка';
   }
   function headers(json) {
-    var h = { 'Authorization': 'Bearer ' + cfg.token, 'Accept': 'application/vnd.github+json' };
+    var h = { 'Accept': 'application/vnd.github+json' };
+    if (cfg.token) h['Authorization'] = 'Bearer ' + cfg.token;
     if (json) h['Content-Type'] = 'application/json';
     return h;
   }
@@ -364,6 +503,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
   function markChanged() {
     data.updatedAt = new Date().toISOString();
     saveLocal();
+    localDirty = true; saveLocalDirty();
     if (!connected()) { setSync('local'); return; }
     dirty = true;
     setSync('pending');
@@ -378,9 +518,11 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     return ghPut(text).then(function () {
       saving = false;
       if (dirty) return flush();
+      localDirty = false; saveLocalDirty();
       setSync('saved');
     }).catch(function (e) {
       saving = false; dirty = true;
+      localDirty = true; saveLocalDirty();
       setSync('error', errText(e));
       clearTimeout(saveTimer);
       saveTimer = setTimeout(flush, 20000);
@@ -390,38 +532,83 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     if (dirty || saving) { e.preventDefault(); e.returnValue = ''; }
   });
 
-  /* ----- Загрузка при старте и при возврате на вкладку ----- */
+  /* ----- Загрузка при старте и обновление с любого устройства ----- */
+  var pulling = false;
+  function fetchLocalFileData() {
+    return fetch('data.json?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) {
+        if (!r.ok) throw new HttpErr(r.status, 'data.json');
+        return r.json().then(function (j) { return { sha: null, data: j }; });
+      });
+  }
+  function fetchRemoteData() {
+    // Если известен репозиторий (GitHub Pages определяет его сам), читаем актуальный
+    // data.json из GitHub — токен для чтения не нужен. Если API недоступен
+    // (например, лимит запросов), берём data.json, который отдаёт сам сайт.
+    if (cfg.owner && cfg.repo) {
+      return ghGet().then(function (g) {
+        if (g.missing) return fetchLocalFileData();
+        return { sha: g.sha, data: g.data };
+      }).catch(function () { return fetchLocalFileData(); });
+    }
+    return fetchLocalFileData();
+  }
+  function adoptRemote(res, status) {
+    var remote = normalize(res.data);
+    if (res.sha) sha = res.sha;
+    if (sameData(remote, data)) {
+      if (status) setSync(status);
+      return true;
+    }
+    data = remote; saveLocal();
+    localDirty = false; saveLocalDirty();
+    render();
+    if (status) setSync(status);
+    return true;
+  }
+  function pullRemote(force) {
+    if (dirty || saving || pulling) return Promise.resolve(false);
+    if (localDirty && !force) return Promise.resolve(false);
+    if (typeof modalEl !== 'undefined' && modalEl) return Promise.resolve(false);
+    var ae = document.activeElement;
+    if (ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)) return Promise.resolve(false);
+    pulling = true;
+    return fetchRemoteData().then(function (res) {
+      pulling = false;
+      return adoptRemote(res, connected() ? 'saved' : 'remote');
+    }).catch(function () {
+      pulling = false;
+      if (!connected()) setSync('local');
+      return false;
+    });
+  }
   function initialLoad() {
-    if (!connected()) {
-      setSync('local');
-      if (!hadLocal) {
-        // Публичный просмотр: подтянем data.json, лежащий рядом с сайтом
-        fetch('data.json?t=' + Date.now(), { cache: 'no-store' })
-          .then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (j) { if (j && !hadLocal) { data = normalize(j); saveLocal(); render(); } })
-          .catch(function () {});
-      }
+    if (connected()) {
+      if (localDirty) { dirty = true; setSync('pending'); flush(); return; }
+      setSync('loading');
+      ghGet().then(function (g) {
+        if (g.missing) { sha = null; dirty = true; return flush(); }
+        adoptRemote({ sha: g.sha, data: g.data }, 'saved');
+      }).catch(function (e) { setSync('error', errText(e)); });
       return;
     }
+    if (localDirty) { setSync('local'); return; }
     setSync('loading');
-    ghGet().then(function (g) {
-      if (g.missing) { sha = null; dirty = true; return flush(); }
-      sha = g.sha; data = normalize(g.data); saveLocal(); render(); setSync('saved');
-    }).catch(function (e) { setSync('error', errText(e)); });
+    pullRemote(true).then(function (ok) { if (!ok) setSync('local'); });
   }
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState !== 'visible' || !connected() || dirty || saving) return;
-    ghGet().then(function (g) {
-      if (g.missing || g.sha === sha || dirty || saving) return;
-      sha = g.sha; data = normalize(g.data); saveLocal(); render(); setSync('saved');
-    }).catch(function () {});
+    if (document.visibilityState === 'visible') pullRemote(false);
   });
+  window.addEventListener('focus', function () { pullRemote(false); });
 
   /* =====================================================
      Отрисовка
      ===================================================== */
   function pointBadge(p) {
     return '<span class="badge ' + p + '"><i></i>' + POINTS[p].short + '</span>';
+  }
+  function pointBadges(e) {
+    return empPoints(e).map(pointBadge).join('');
   }
 
   function renderGreeting() {
@@ -439,7 +626,12 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     switch (sync.status) {
       case 'local':
         chip = '<button class="chip btn-chip warn" data-act="settings" title="Подключить хранилище">💾 Только на этом устройстве</button>';
-        banner = '<div class="banner warn"><span>💾 Сейчас данные хранятся только в этом браузере и не появятся на других устройствах. Подключите репозиторий GitHub — тогда всё будет сохраняться в файл <b>data.json</b>.</span><button class="btn primary" data-act="settings">Подключить</button></div>';
+        banner = localDirty
+          ? '<div class="banner warn"><span>💾 На этом устройстве есть изменения, которые ещё не отправлены в общий файл. Чтобы они появились на всех устройствах, подключите GitHub на этом устройстве — это нужно сделать один раз.</span><button class="btn primary" data-act="settings">Подключить</button></div>'
+          : '<div class="banner warn"><span>💾 Общий файл <b>data.json</b> сейчас недоступен, сайт показывает данные с этого устройства. Как только появится связь, подтянутся последние изменения со всех устройств.</span><button class="btn primary" data-act="settings">Настройки</button></div>';
+        break;
+      case 'remote':
+        chip = '<button class="chip btn-chip" data-act="settings" title="Сайт автоматически читает общий data.json из репозитория">🌐 Данные из общего файла</button>';
         break;
       case 'loading': chip = '<span class="chip">⏳ Загрузка…</span>'; break;
       case 'pending':
@@ -455,15 +647,38 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
   }
 
   function computeRows() {
-    return data.employees
-      .filter(function (e) { return view.filter === 'all' || e.point === view.filter; })
-      .map(function (e) {
+    var rows = [];
+    data.employees.forEach(function (e) {
+      var pts = view.filter === 'all' ? empPoints(e) : (hasPoint(e, view.filter) ? [view.filter] : []);
+      pts.forEach(function (pt) {
         var list = data.shifts
-          .filter(function (s) { return s.employeeId === e.id && monthOf(s.date) === view.month; })
+          .filter(function (s) { return s.employeeId === e.id && shiftPoint(e, s) === pt && monthOf(s.date) === view.month; })
           .sort(function (a, b) { return (a.date + a.start).localeCompare(b.date + b.start); });
         var minutes = list.reduce(function (sum, s) { return sum + shiftMinutes(s.start, s.end); }, 0);
-        return { e: e, list: list, minutes: minutes, salary: pay(minutes, e.rate) };
+        var salary = list.reduce(function (sum, s) { return sum + shiftPayAmount(e, s); }, 0);
+        rows.push({ e: e, point: pt, list: list, minutes: minutes, salary: salary });
       });
+    });
+    return rows;
+  }
+
+  function daysInMonth(ym) {
+    var p = ym.split('-').map(Number);
+    return new Date(p[0], p[1], 0).getDate();
+  }
+  function isoForDay(ym, d) { return ym + '-' + pad(d); }
+  function isWeekendISO(iso) {
+    var p = iso.split('-').map(Number);
+    var wd = new Date(p[0], p[1] - 1, p[2]).getDay();
+    return wd === 0 || wd === 6;
+  }
+  function dayWeekday(iso) {
+    var p = iso.split('-').map(Number);
+    return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('ru-RU', { weekday: 'short' }).replace('.', '');
+  }
+  function dayTitle(iso) {
+    var p = iso.split('-').map(Number);
+    return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', weekday: 'long' });
   }
 
   function render() {
@@ -473,29 +688,71 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     var totalMin = 0, totalSal = 0, totalShifts = 0;
     rows.forEach(function (r) { totalMin += r.minutes; totalSal += r.salary; totalShifts += r.list.length; });
 
+    var days = daysInMonth(view.month);
+    var today = todayISO();
+    var colspan = days + 3;
+
+    // Шапка: дни месяца
+    var head = '<th class="sticky-col">Сотрудник</th>';
+    for (var d = 1; d <= days; d++) {
+      var iso = isoForDay(view.month, d);
+      var cls = 'day-th' + (iso === today ? ' today' : '') + (isWeekendISO(iso) ? ' weekend' : '');
+      head += '<th class="' + cls + '">' + d + '<small>' + esc(dayWeekday(iso)) + '</small></th>';
+    }
+    head += '<th class="r">Итого</th><th class="r">Зарплата</th>';
+
+    // Строки строятся по пунктам: сотрудник на оба пункта появляется и в WB, и в Ozon
+    var groups;
+    if (view.filter === 'all') {
+      groups = [
+        { key: 'wb', title: 'Wildberries (WB)', test: function (r) { return r.point === 'wb'; } },
+        { key: 'ozon', title: 'Ozon (OZON)', test: function (r) { return r.point === 'ozon'; } }
+      ];
+    } else {
+      groups = [
+        { key: view.filter, title: POINTS[view.filter].label + ' (' + POINTS[view.filter].short + ')', test: function (r) { return r.point === view.filter; } }
+      ];
+    }
     var body = '';
-    rows.forEach(function (r) {
-      var e = r.e, open = view.expanded === e.id;
-      body += '<tr class="row' + (open ? ' open' : '') + '" data-act="toggle" data-id="' + esc(e.id) + '">' +
-        '<td class="name"><span class="arrow">▸</span>' + esc(e.name) + '</td>' +
-        '<td>' + pointBadge(e.point) + '</td>' +
-        '<td class="rate-cell"><input class="rate-input" type="number" min="0" data-id="' + esc(e.id) + '" value="' + (e.rate || '') + '" placeholder="0" aria-label="Ставка в час: ' + esc(e.name) + '"> <span style="color:#64748b;font-size:14px">₽</span></td>' +
-        '<td class="r" style="white-space:nowrap;color:#334155">' + (r.minutes ? fmtDur(r.minutes) : '—') + '</td>' +
-        '<td class="r sal num">' + money(r.salary) + '</td></tr>';
-      if (open) {
-        var items = r.list.length ? '<ul class="shifts">' + r.list.map(function (s) {
-          var m = shiftMinutes(s.start, s.end);
-          return '<li><div><p class="cap" style="font-weight:600">' + esc(shortDate(s.date)) + '</p>' +
-            '<p class="muted">' + esc(s.start) + '–' + esc(s.end) + ' · ' + fmtDur(m) + ' · ' + money(pay(m, e.rate)) + '</p></div>' +
-            '<button class="del" data-act="del-shift" data-id="' + esc(s.id) + '" title="Удалить смену">✕</button></li>';
-        }).join('') + '</ul>' : '<span style="color:#64748b;font-size:14px">За этот месяц смен нет.</span>';
-        body += '<tr class="details"><td colspan="5">' + items + '</td></tr>';
-      }
+    groups.forEach(function (g) {
+      var group = rows.filter(function (r) { return g.test(r); })
+        .sort(function (a, b) { return a.e.name.localeCompare(b.e.name, 'ru'); });
+      if (!group.length) return;
+      body += '<tr class="group-row"><td colspan="' + colspan + '">' + esc(g.title) + '<span class="grp-sub">' + group.length + ' сотр.</span></td></tr>';
+      group.forEach(function (r) {
+        var e = r.e;
+        // карта: дата -> смены этого сотрудника
+        var byDate = {};
+        r.list.forEach(function (s) {
+          if (!byDate[s.date]) byDate[s.date] = [];
+          byDate[s.date].push(s);
+        });
+        body += '<tr class="row"><td class="sticky-col">' +
+          '<div class="emp-name">' + esc(e.name) + '</div>' +
+          '<div class="emp-badges">' + pointBadges(e) + '</div>' +
+          '<div class="emp-rate"><span>За 12 ч · ' + POINTS[r.point].short + '</span><input class="rate-input" type="number" min="0" data-id="' + esc(e.id) + '" data-point="' + r.point + '" value="' + empShiftPay(e, r.point) + '" placeholder="0" aria-label="Сумма за 12 часов (' + esc(POINTS[r.point].label) + '): ' + esc(e.name) + '"><span>₽</span></div>' +
+          '</td>';
+        for (var d2 = 1; d2 <= days; d2++) {
+          var iso2 = isoForDay(view.month, d2);
+          var cellCls = 'day-cell' + (iso2 === today ? ' today' : '') + (isWeekendISO(iso2) ? ' weekend' : '');
+          var dayShifts = byDate[iso2] || [];
+          if (!dayShifts.length) {
+            body += '<td class="' + cellCls + '"><button class="day-add" data-act="open-day" data-id="' + esc(e.id) + '" data-point="' + r.point + '" data-date="' + iso2 + '" title="Добавить смену (' + esc(POINTS[r.point].label) + '): ' + esc(dayTitle(iso2)) + '">+</button></td>';
+          } else {
+            var mins = dayShifts.reduce(function (sum, s) { return sum + shiftMinutes(s.start, s.end); }, 0);
+            var sumPay = dayShifts.reduce(function (sum, s) { return sum + shiftPayAmount(e, s); }, 0);
+            var cnt = dayShifts.length > 1 ? '<span class="cnt">×' + dayShifts.length + '</span>' : '';
+            body += '<td class="' + cellCls + '"><button class="day-filled" data-act="open-day" data-id="' + esc(e.id) + '" data-point="' + r.point + '" data-date="' + iso2 + '" title="' + esc(dayTitle(iso2)) + ' · ' + esc(POINTS[r.point].label) + ': ' + fmtDur(mins) + ' · ' + money(sumPay) + ' — нажмите, чтобы изменить">' + fmtDur(mins) + '<b>' + money(sumPay) + '</b>' + cnt + '</button></td>';
+          }
+        }
+        body += '<td class="r" style="white-space:nowrap;color:#334155">' + (r.minutes ? fmtDur(r.minutes) : '—') + '</td>' +
+          '<td class="r sal num">' + money(r.salary) + '</td></tr>';
+      });
     });
 
-    var table = rows.length ? '<div class="scroll"><table><thead><tr><th>Сотрудник</th><th>Пункт</th><th>З/П в час</th><th class="r">Часы</th><th class="r">Зарплата</th></tr></thead>' +
+    var table = rows.length ? '<div class="grid-scroll"><table class="grid-table"><thead><tr>' + head + '</tr></thead>' +
       '<tbody>' + body + '</tbody>' +
-      '<tfoot><tr><td colspan="3">Итого</td><td class="r" style="white-space:nowrap">' + (totalMin ? fmtDur(totalMin) : '—') + '</td><td class="r num" style="color:#047857;white-space:nowrap">' + money(totalSal) + '</td></tr></tfoot></table></div>'
+      '<tfoot><tr><td class="sticky-col">Итого</td>' + '<td></td>'.repeat(days) + '<td class="r" style="white-space:nowrap">' + (totalMin ? fmtDur(totalMin) : '—') + '</td><td class="r num" style="color:#047857;white-space:nowrap">' + money(totalSal) + '</td></tr></tfoot></table></div>'
       : '<div class="empty"><div class="big">👥</div><p>В этом пункте пока нет сотрудников.</p><p style="font-size:14px">Нажмите «Добавить сотрудника» ниже.</p></div>';
 
     var noEmp = data.employees.length === 0 ? ' disabled' : '';
@@ -509,7 +766,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
         '<div class="panel-head"><h2>Зарплата сотрудников</h2>' +
           '<div class="month"><button data-act="prev" aria-label="Предыдущий месяц">‹</button><span>' + esc(monthLabel(view.month)) + '</span><button data-act="next" aria-label="Следующий месяц">›</button></div></div>' +
         table +
-        '<p class="note">Нажмите на строку сотрудника, чтобы увидеть его смены. Ставку в час можно менять прямо в таблице.</p>' +
+        '<p class="note">Сотрудник на оба пункта появляется в таблице дважды: в группе WB и в группе Ozon. В каждой клетке дня кнопка «+» добавляет смену именно этого пункта. Сумму за 12 ч можно менять отдельно для WB и Ozon прямо в строке сотрудника.</p>' +
       '</section>' +
       '<div class="actions-row">' +
         '<button class="btn outline" data-act="add-emp">Добавить сотрудника</button>' +
@@ -552,25 +809,44 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
   function dlgAddEmployee() {
     var el = openModal('Добавить сотрудника',
       '<form id="f">' +
-      '<label class="field"><span>Пункт выдачи</span><select name="point" class="inp"><option value="wb">Wildberries (WB)</option><option value="ozon">Ozon</option></select></label>' +
+      '<fieldset class="field" style="border:0;padding:0;margin:0 0 16px"><span style="display:block;font-size:14px;font-weight:500;color:#475569;margin-bottom:6px">Пункты (можно сразу оба)</span>' +
+      '<label class="check"><input type="checkbox" name="p-wb"> Wildberries (WB)</label>' +
+      '<label class="check"><input type="checkbox" name="p-ozon"> Ozon</label></fieldset>' +
       '<label class="field"><span>Имя сотрудника</span><input name="ename" class="inp" placeholder="Например, Мария" autocomplete="off" required></label>' +
-      '<label class="field"><span>Ставка в час, ₽</span><input name="rate" type="number" min="0" class="inp" value="' + DEFAULT_RATE + '"></label>' +
+      '<div class="grid2">' +
+      '<label class="field"><span>WB за 12 ч, ₽</span><input name="pay-wb" type="number" min="0" class="inp" value="' + DEFAULT_SHIFT_PAY_BY_POINT.wb + '"></label>' +
+      '<label class="field"><span>Ozon за 12 ч, ₽</span><input name="pay-ozon" type="number" min="0" class="inp" value="' + DEFAULT_SHIFT_PAY_BY_POINT.ozon + '"></label></div>' +
+      '<div id="err" class="errmsg"></div>' +
       '<div class="actions"><button class="btn primary" type="submit">Добавить сотрудника</button></div></form>');
     var f = $('#f', el);
-    f.elements.point.value = view.filter === 'all' ? 'wb' : view.filter;
+    if (view.filter === 'wb') f.elements['p-wb'].checked = true;
+    else if (view.filter === 'ozon') f.elements['p-ozon'].checked = true;
+    else f.elements['p-wb'].checked = true;
+    function syncEnabled() {
+      f.elements['pay-wb'].disabled = !f.elements['p-wb'].checked;
+      f.elements['pay-ozon'].disabled = !f.elements['p-ozon'].checked;
+    }
+    f.elements['p-wb'].addEventListener('change', syncEnabled);
+    f.elements['p-ozon'].addEventListener('change', syncEnabled);
+    syncEnabled();
     f.elements.ename.focus();
     f.addEventListener('submit', function (ev) {
       ev.preventDefault();
       var name = f.elements.ename.value.trim();
       if (!name) return;
-      data.employees.push({ id: uid(), name: name, point: f.elements.point.value, rate: Math.max(0, Number(f.elements.rate.value) || 0) });
+      var points = [];
+      var payByPoint = {};
+      if (f.elements['p-wb'].checked) { points.push('wb'); payByPoint.wb = Math.max(0, Number(f.elements['pay-wb'].value) || 0); }
+      if (f.elements['p-ozon'].checked) { points.push('ozon'); payByPoint.ozon = Math.max(0, Number(f.elements['pay-ozon'].value) || 0); }
+      if (!points.length) { $('#err', el).textContent = 'Выберите хотя бы один пункт.'; return; }
+      data.employees.push({ id: uid(), name: name, points: points, shiftPayByPoint: payByPoint, shiftPay: payByPoint[points[0]] });
       closeModal(); commit();
     });
   }
 
   function dlgDeleteEmployee() {
     var opts = data.employees.map(function (e) {
-      return '<option value="' + esc(e.id) + '">' + esc(e.name) + ' — ' + POINTS[e.point].short + '</option>';
+      return '<option value="' + esc(e.id) + '">' + esc(e.name) + ' — ' + esc(pointsLabel(e)) + '</option>';
     }).join('');
     var el = openModal('Удалить сотрудника',
       '<label class="field"><span>Выберите сотрудника</span><select id="sel" class="inp">' + opts + '</select></label>' +
@@ -596,48 +872,145 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     });
   }
 
-  function dlgAddShift() {
-    var byPoint = function (p) { return data.employees.filter(function (e) { return e.point === p; }); };
-    var groups = ['wb', 'ozon'].map(function (p) {
-      var list = byPoint(p);
-      if (!list.length) return '';
-      return '<optgroup label="' + POINTS[p].label + '">' + list.map(function (e) {
-        return '<option value="' + esc(e.id) + '">' + esc(e.name) + '</option>';
-      }).join('') + '</optgroup>';
+  function dlgAddShift(presetEmpId, presetDate, presetPoint) {
+    var options = [];
+    data.employees.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ru'); }).forEach(function (e) {
+      empPoints(e).forEach(function (pt) { options.push({ value: e.id + '|' + pt, emp: e, point: pt }); });
+    });
+    var groups = options.map(function (o) {
+      return '<option value="' + esc(o.value) + '">' + esc(o.emp.name) + ' — ' + esc(POINTS[o.point].label) + ' (' + esc(POINTS[o.point].short) + ') · ' + money(empShiftPay(o.emp, o.point)) + ' за 12 ч</option>';
     }).join('');
     var el = openModal('Добавить з/п',
       '<form id="f">' +
-      '<label class="field"><span>Сотрудник</span><select name="emp" class="inp">' + groups + '</select></label>' +
+      '<label class="field"><span>Сотрудник и пункт</span><select name="emp" class="inp">' + groups + '</select></label>' +
       '<label class="field"><span>Дата смены</span><input name="date" type="date" class="inp" required></label>' +
       '<div class="grid2"><label class="field"><span>Время работы: с</span><input name="start" type="time" class="inp" value="09:00" required></label>' +
       '<label class="field"><span>до</span><input name="end" type="time" class="inp" value="21:00" required></label></div>' +
       '<div class="preview"><span id="pv-l"></span><b class="num" id="pv-r"></b></div>' +
       '<div class="actions"><button class="btn primary" type="submit">Добавить з/п</button></div></form>');
     var f = $('#f', el), E = f.elements;
-    E.date.value = todayISO();
-    var first = data.employees.filter(function (e) { return view.filter === 'all' || e.point === view.filter; })[0] || data.employees[0];
-    if (first) E.emp.value = first.id;
+    E.date.value = presetDate || todayISO();
+    var firstOpt = options.filter(function (o) { return o.emp.id === presetEmpId && (!isPoint(presetPoint) || o.point === presetPoint); })[0] ||
+      options.filter(function (o) { return view.filter === 'all' || o.point === view.filter; })[0] || options[0];
+    if (firstOpt) E.emp.value = firstOpt.value;
+    function selected() {
+      var parts = String(E.emp.value || '').split('|');
+      var emp = data.employees.filter(function (e) { return e.id === parts[0]; })[0];
+      var pt = isPoint(parts[1]) ? parts[1] : (emp ? empPoints(emp)[0] : 'wb');
+      return { emp: emp, point: pt };
+    }
     function upd() {
-      var emp = data.employees.filter(function (e) { return e.id === E.emp.value; })[0];
+      var sel = selected();
       var m = shiftMinutes(E.start.value, E.end.value);
-      $('#pv-l', el).textContent = fmtDur(m) + (emp ? ' × ' + emp.rate + ' ₽/ч' : '');
-      $('#pv-r', el).textContent = money(emp ? pay(m, emp.rate) : 0);
+      $('#pv-l', el).textContent = fmtDur(m) + ' · 1 смена (12 ч)' + (sel.emp ? ' · ' + sel.emp.name + ' · ' + POINTS[sel.point].label : '');
+      $('#pv-r', el).textContent = money(sel.emp ? empShiftPay(sel.emp, sel.point) : 0);
     }
     f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
     f.addEventListener('submit', function (ev) {
       ev.preventDefault();
-      if (!E.emp.value || !E.date.value || !E.start.value || !E.end.value) return;
-      data.shifts.push({ id: uid(), employeeId: E.emp.value, date: E.date.value, start: E.start.value, end: E.end.value });
+      var sel = selected();
+      if (!sel.emp || !E.date.value || !E.start.value || !E.end.value) return;
+      data.shifts.push({ id: uid(), employeeId: sel.emp.id, date: E.date.value, start: E.start.value, end: E.end.value, point: sel.point });
       view.month = monthOf(E.date.value);
-      view.expanded = E.emp.value;
       closeModal(); commit();
     });
+  }
+
+  function dlgDay(empId, date, presetPoint) {
+    var emp = data.employees.filter(function (e) { return e.id === empId; })[0];
+    if (!emp) return;
+    var pts = empPoints(emp);
+    var selectedPoint = isPoint(presetPoint) && pts.indexOf(presetPoint) !== -1 ? presetPoint
+      : (view.filter !== 'all' && pts.indexOf(view.filter) !== -1 ? view.filter : pts[0]);
+    var pointOptions = pts.map(function (pt) {
+      return '<option value="' + pt + '">' + esc(POINTS[pt].label) + ' (' + esc(POINTS[pt].short) + ') — ' + money(empShiftPay(emp, pt)) + ' за 12 ч</option>';
+    }).join('');
+    var el = openModal(esc(emp.name) + ' — ' + esc(dayTitle(date)),
+      '<p class="hint" id="day-hint">' + esc(pointsLabel(emp)) + ' · ' + esc(POINTS[selectedPoint].label) + ' за 12 ч: ' + money(empShiftPay(emp, selectedPoint)) + '</p>' +
+      '<ul class="day-list" id="day-list"></ul>' +
+      '<form id="f">' +
+      '<label class="field"><span>Пункт смены</span><select name="point" class="inp">' + pointOptions + '</select></label>' +
+      '<div class="grid2"><label class="field"><span>Смена: с</span><input name="start" type="time" class="inp" value="09:00" required></label>' +
+      '<label class="field"><span>до</span><input name="end" type="time" class="inp" value="21:00" required></label></div>' +
+      '<div class="preview"><span id="pv-l"></span><b class="num" id="pv-r"></b></div>' +
+      '<div class="actions"><button class="btn primary" type="submit">＋ Добавить — сразу в зарплату</button></div></form>');
+    var f = $('#f', el), E = f.elements;
+    var listEl = $('#day-list', el);
+    E.point.value = selectedPoint;
+    function curPoint() {
+      var pt = E.point.value;
+      return pts.indexOf(pt) !== -1 ? pt : selectedPoint;
+    }
+
+    function dayShifts() {
+      var pt = curPoint();
+      return data.shifts.filter(function (s) { return s.employeeId === empId && s.date === date && shiftPoint(emp, s) === pt; })
+        .sort(function (a, b) { return a.start.localeCompare(b.start); });
+    }
+    function upd() {
+      var pt = curPoint();
+      var m = shiftMinutes(E.start.value, E.end.value);
+      $('#day-hint', el).textContent = pointsLabel(emp) + ' · ' + POINTS[pt].label + ' за 12 ч: ' + money(empShiftPay(emp, pt));
+      $('#pv-l', el).textContent = fmtDur(m) + ' · 1 смена (12 ч) · ' + POINTS[pt].label;
+      $('#pv-r', el).textContent = money(empShiftPay(emp, pt));
+    }
+    function refresh() {
+      var list = dayShifts();
+      if (!list.length) {
+        listEl.innerHTML = '<li><span style="color:#64748b">Смен пока нет — добавьте первую ниже.</span></li>';
+      } else {
+        listEl.innerHTML = list.map(function (s) {
+          var m = shiftMinutes(s.start, s.end);
+          return '<li data-sid="' + esc(s.id) + '"><span><span class="badge ' + shiftPoint(emp, s) + '"><i></i>' + POINTS[shiftPoint(emp, s)].short + '</span> <b>' + esc(s.start) + '–' + esc(s.end) + '</b> · ' + fmtDur(m) + ' · <b style="color:#047857">' + money(shiftPayAmount(emp, s)) + '</b></span>' +
+            '<span class="row-actions"><button type="button" class="mini-btn" data-edit="' + esc(s.id) + '">✎</button>' +
+            '<button type="button" class="mini-btn danger" data-del="' + esc(s.id) + '">✕</button></span></li>';
+        }).join('');
+      }
+      upd();
+    }
+    listEl.addEventListener('click', function (ev) {
+      var delBtn = ev.target.closest('[data-del]');
+      var editBtn = ev.target.closest('[data-edit]');
+      if (delBtn) {
+        if (confirm('Удалить эту смену? Зарплата пересчитается.')) {
+          data.shifts = data.shifts.filter(function (s) { return s.id !== delBtn.getAttribute('data-del'); });
+          commit(); refresh();
+        }
+        return;
+      }
+      if (editBtn) {
+        var sid = editBtn.getAttribute('data-edit');
+        var s = data.shifts.filter(function (x) { return x.id === sid; })[0];
+        if (!s) return;
+        var li = editBtn.closest('li');
+        li.innerHTML = '<span class="day-edit"><input type="time" value="' + esc(s.start) + '" aria-label="С"><input type="time" value="' + esc(s.end) + '" aria-label="До">' +
+          '<button type="button" class="mini-btn" data-save>Сохранить</button><button type="button" class="mini-btn" data-cancel>Отмена</button></span>';
+        var inputs = li.querySelectorAll('input');
+        li.querySelector('[data-save]').addEventListener('click', function () {
+          s.start = inputs[0].value; s.end = inputs[1].value;
+          commit(); refresh();
+        });
+        li.querySelector('[data-cancel]').addEventListener('click', refresh);
+      }
+    });
+    E.point.addEventListener('change', refresh);
+    f.addEventListener('input', upd); f.addEventListener('change', upd);
+    f.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      if (!E.start.value || !E.end.value) return;
+      var pt = curPoint();
+      data.shifts.push({ id: uid(), employeeId: empId, date: date, start: E.start.value, end: E.end.value, point: pt });
+      view.month = monthOf(date);
+      commit(); refresh();
+      toast('Добавлено (' + POINTS[pt].label + '): +' + money(empShiftPay(emp, pt)) + ' к зарплате');
+    });
+    refresh();
   }
 
   function dlgSettings() {
     var st = connected() ? '<p class="hint" style="color:#047857;font-weight:600">✅ Подключено: ' + esc(cfg.owner) + '/' + esc(cfg.repo) + '</p>' : '';
     var el = openModal('Хранилище данных',
-      '<p class="hint">Все данные (сотрудники и смены) записываются в файл <code>data.json</code> в вашем репозитории на GitHub. Для этого сайту нужен «ключ доступа» — токен. Он хранится только в этом браузере.</p>' + st +
+      '<p class="hint">Общий файл — <code>data.json</code> в репозитории на GitHub. Сайт читает его автоматически на любом устройстве, поэтому все видят одинаковые данные. Чтобы отправлять изменения с этого устройства в общий файл, нужен «ключ доступа» — токен. Его достаточно ввести один раз на каждом устройстве, с которого вносят изменения. Токен хранится только в этом браузере.</p>' + st +
       '<details><summary>Как получить токен (один раз)</summary><ol>' +
       '<li>Зайдите на github.com → ваше фото → <b>Settings</b> → <b>Developer settings</b> → <b>Personal access tokens</b> → <b>Fine-grained tokens</b> → <b>Generate new token</b>.</li>' +
       '<li><b>Repository access</b> → Only select repositories → выберите репозиторий с этим сайтом.</li>' +
@@ -655,8 +1028,10 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     E.token.value = cfg.token; E.owner.value = cfg.owner; E.repo.value = cfg.repo; E.branch.value = cfg.branch;
     var off = $('#off', el);
     if (off) off.addEventListener('click', function () {
+      localDirty = localDirty || dirty || saving; saveLocalDirty();
       cfg.token = ''; saveCfg(); sha = null; dirty = false; clearTimeout(saveTimer);
-      setSync('local'); closeModal(); toast('Хранилище отключено');
+      setSync(localDirty ? 'local' : 'remote'); closeModal(); toast('Запись в репозиторий отключена');
+      pullRemote(false);
     });
     f.addEventListener('submit', function (ev) {
       ev.preventDefault();
@@ -699,7 +1074,9 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
           useRemote = confirm('В репозитории уже есть данные.\n\nОК — загрузить их сюда (данные на этом устройстве будут заменены).\nОтмена — записать в репозиторий данные с этого устройства.');
         }
         if (useRemote) {
-          data = normalize(remote); saveLocal(); render(); setSync('saved');
+          data = normalize(remote); saveLocal();
+          localDirty = false; saveLocalDirty();
+          render(); setSync('saved');
           toast('Данные загружены из репозитория');
         } else {
           dirty = true; setSync('pending');
@@ -713,7 +1090,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
      События
      ===================================================== */
   document.addEventListener('click', function (e) {
-    if (e.target.closest('.rate-cell')) return;
+    if (e.target.closest('.rate-input') || e.target.closest('.emp-rate')) return;
     var t = e.target.closest('[data-act]');
     if (!t) return;
     var act = t.getAttribute('data-act'), id = t.getAttribute('data-id');
@@ -726,6 +1103,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       case 'add-emp': dlgAddEmployee(); break;
       case 'del-emp': dlgDeleteEmployee(); break;
       case 'add-shift': dlgAddShift(); break;
+      case 'open-day': dlgDay(id, t.getAttribute('data-date'), t.getAttribute('data-point')); break;
       case 'del-shift':
         if (confirm('Удалить эту смену?')) {
           data.shifts = data.shifts.filter(function (s) { return s.id !== id; });
@@ -740,7 +1118,14 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     if (t.id === 'filter') { view.filter = t.value; render(); }
     else if (t.classList && t.classList.contains('rate-input')) {
       var emp = data.employees.filter(function (x) { return x.id === t.getAttribute('data-id'); })[0];
-      if (emp) { emp.rate = Math.max(0, Number(t.value) || 0); commit(); }
+      if (emp) {
+        var pt = t.getAttribute('data-point');
+        if (!isPoint(pt) || !hasPoint(emp, pt)) pt = empPoints(emp)[0];
+        emp.shiftPayByPoint = emp.shiftPayByPoint && typeof emp.shiftPayByPoint === 'object' ? emp.shiftPayByPoint : {};
+        emp.shiftPayByPoint[pt] = Math.max(0, Number(t.value) || 0);
+        emp.shiftPay = empShiftPay(emp, empPoints(emp)[0]);
+        commit();
+      }
     }
   });
 
@@ -766,6 +1151,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     $('#clock').textContent = '🕐 ' + n.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   }
   tick(); setInterval(tick, 1000);
+  setInterval(function () { if (document.visibilityState === 'visible') pullRemote(false); }, 20000);
 
   var snow = '';
   for (var i = 0; i < 22; i++) {
