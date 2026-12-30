@@ -58,6 +58,9 @@ CONFIRM_SECONDS = 10          # сколько секунд удерживать
 CHECK_INTERVAL = 15           # секунд: как часто проверять «пора ли открываться»
 FULL_SHIFT_MINUTES = 720      # 12 часов — базовая смена
 MAX_SHIFTS_PER_DAY = 2        # максимум смен одного сотрудника в день на пункте
+SECRET_LETTERS = ('z', 'я')   # секретная клавиша: Z в английской раскладке = Я в русской
+SECRET_PRESSES = 3            # нажать секретную букву подряд столько раз — открыть настройки
+SECRET_WINDOW = 2.0           # секунд между нажатиями, иначе счётчик сбрасывается
 
 POINT = ''  # выставляют обёртки pvz_wb_main.py / pvz_ozon_main.py (или аргумент --point)
 
@@ -164,6 +167,19 @@ def should_auto_show(now_dt, last_shown_date):
     if last_shown_date == now_dt.strftime('%Y-%m-%d'):
         return False
     return (now_dt.hour, now_dt.minute) >= (SHOW_HOUR, 0)
+
+
+def secret_step(count, last_ts, now_ts, char):
+    """Шаг счётчика секретной буквы. Возвращает (count, last_ts, triggered)."""
+    ch = (char or '').lower()
+    if ch not in SECRET_LETTERS:
+        return 0, None, False
+    if last_ts is None or now_ts - last_ts > SECRET_WINDOW:
+        count = 0
+    count += 1
+    if count >= SECRET_PRESSES:
+        return 0, None, True
+    return count, now_ts, False
 
 
 def today_label(now_dt=None):
@@ -285,6 +301,15 @@ def save_json_file(path, obj):
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(obj, f, ensure_ascii=False, indent=1)
     os.replace(tmp, path)
+
+
+def find_help_file(filename):
+    here = os.path.dirname(os.path.abspath(__file__))
+    for base in (APP_DIR, here):
+        path = os.path.join(base, 'help', filename)
+        if os.path.exists(path):
+            return path
+    return ''
 
 
 def load_pending():
@@ -424,6 +449,15 @@ class TrayApp:
         self.current_screen = 'emp'
         self.current_employee_id = self.state.get('employeeId', '')
         self._user_typed_time = False
+        self.current_slot = 1
+        self.slot_values = {1: ('09:00', '21:00'), 2: ('09:00', '21:00')}
+        self.slot_typed = {1: False, 2: False}
+        self._secret_count = 0
+        self._secret_last = None
+        self._instr_mode = 'view'
+        self._instr_return = 'shift'
+        self._pending_save = None
+        self._instr_images = []
         self._confirm_done = False
         self._hold_start_ts = None
         self._hold_job = None
@@ -440,9 +474,22 @@ class TrayApp:
         with self._state_lock:
             save_json_file(STATE_FILE, self.state)
 
-    def set_status(self, text):
+    def set_status(self, text, kind='info'):
         if getattr(self, 'status_var', None) is not None:
             self.status_var.set(text)
+        lbl = getattr(self, 'status_label', None)
+        if lbl is not None:
+            colors = {
+                'info': ('#e2e8f0', '#334155'),
+                'ok': ('#dcfce7', '#166534'),
+                'warn': ('#fef3c7', '#92400e'),
+                'err': ('#fee2e2', '#991b1b'),
+            }
+            bg, fg = colors.get(kind, colors['info'])
+            try:
+                lbl.config(bg=bg, fg=fg)
+            except Exception:
+                pass
 
     # ----- сеть в фоне -----
     def refresh_data_async(self):
@@ -542,7 +589,6 @@ class TrayApp:
                 Menu.SEPARATOR,
                 MenuItem('Открыть программу', lambda icon, item: self.events.put(('show', None)), default=True),
                 MenuItem('Сменить сотрудника', lambda icon, item: self.events.put(('show', 'emp'))),
-                MenuItem('Настройки GitHub…', lambda icon, item: self.events.put(('show', 'settings'))),
                 Menu.SEPARATOR,
                 MenuItem('Выход', lambda icon, item: self.events.put(('exit', None))),
             )
@@ -560,20 +606,54 @@ class TrayApp:
         except Exception:
             pass
 
-    def open_help(self):
-        """Открыть страницу-инструкцию «как открыть программу из трея» (с картинками)."""
-        import webbrowser
-        here = os.path.dirname(os.path.abspath(__file__))
-        candidates = [
-            os.path.join(APP_DIR, 'help', 'help.html'),
-            os.path.join(here, 'help', 'help.html'),
-        ]
-        for path in candidates:
-            if os.path.exists(path):
-                webbrowser.open('file:///' + urllib.parse.quote(os.path.abspath(path)))
-                return
-        self.set_status('Инструкция не найдена на этом компьютере. Запустите установщик программы ещё раз (install-%s.bat).' % self.point)
-        log_error('help.html not found: %r' % (candidates,))
+    def open_instruction(self, mode='view'):
+        """Показать инструкцию «как открыть программу из трея» внутри окна программы."""
+        if mode != 'before_save':
+            self._pending_save = None
+        self._instr_mode = mode
+        self._instr_return = self.current_screen if self.current_screen in ('emp', 'shift') else 'shift'
+        self.show_frame('instruction')
+
+    def enter_instruction(self):
+        if self._instr_mode == 'before_save':
+            self.instr_note.config(
+                text='После сохранения окно само свернётся в трей — это нормально, программа продолжит работать.')
+            self.instr_continue_btn.config(text='Продолжить')
+            self.instr_back_btn.pack(fill='x', pady=(6, 0))
+        else:
+            self.instr_note.config(
+                text='Окно программы сворачивается в трей после сохранения. Открыть обратно можно тремя шагами ниже.')
+            self.instr_continue_btn.config(text='Закрыть')
+            self.instr_back_btn.pack_forget()
+
+    def on_instruction_continue(self):
+        if self._instr_mode == 'before_save' and self._pending_save:
+            ctx = self._pending_save
+            self._pending_save = None
+            self._instr_mode = 'view'
+            self.show_frame('shift')
+            if ctx['slot'] == 2:
+                self.switch_slot(2)
+            self._start_save(ctx)
+        else:
+            self.show_frame(self._instr_return or 'shift')
+
+    def on_instruction_back(self):
+        self._pending_save = None
+        self._instr_mode = 'view'
+        self.show_frame(self._instr_return or 'shift')
+
+    def on_secret_key(self, event):
+        """Скрытый вход в настройки с токеном: секретная буква 3 раза подряд."""
+        if self.current_screen == 'settings':
+            self._secret_count = 0
+            self._secret_last = None
+            return
+        ch = event.char if getattr(event, 'char', None) else ''
+        self._secret_count, self._secret_last, triggered = secret_step(
+            self._secret_count, self._secret_last, time.monotonic(), ch)
+        if triggered:
+            self.show_frame('settings')
 
     # ----- окно -----
     def build_ui(self):
@@ -585,15 +665,19 @@ class TrayApp:
 
         main = ttk.Frame(root, padding=16)
         main.pack(fill='both', expand=True)
-        self.status_var = tk.StringVar(value='')
-        status = ttk.Label(main, textvariable=self.status_var, wraplength=420, foreground='#475569')
-        status.pack(side='bottom', pady=(10, 0))
+        self.status_var = tk.StringVar(value='● Соединение с GitHub…')
+        self.status_label = tk.Label(main, textvariable=self.status_var, wraplength=408, justify='left',
+                                     anchor='w', padx=10, pady=6, bg='#e2e8f0', fg='#334155',
+                                     font=('TkDefaultFont', 10, 'bold'))
+        self.status_label.pack(side='bottom', pady=(10, 0), fill='x')
 
         self.frames['emp'] = self.build_emp_frame(main)
         self.frames['shift'] = self.build_shift_frame(main)
         self.frames['settings'] = self.build_settings_frame(main)
+        self.frames['instruction'] = self.build_instruction_frame(main)
         self.show_frame('emp')
         root.withdraw()
+        root.bind_all('<KeyPress>', self.on_secret_key)
         root.after(150, self.pump_events)
 
     def center_window(self, w, h):
@@ -606,7 +690,7 @@ class TrayApp:
 
     def show_frame(self, name):
         self.current_screen = name
-        sizes = {'emp': (400, 480), 'shift': (440, 670), 'settings': (480, 600)}
+        sizes = {'emp': (400, 480), 'shift': (440, 670), 'settings': (480, 600), 'instruction': (440, 680)}
         for fname, fr in self.frames.items():
             if fname == name:
                 fr.pack(fill='both', expand=True)
@@ -618,6 +702,8 @@ class TrayApp:
             self.enter_shift_screen()
         elif name == 'emp':
             self.enter_emp_screen()
+        elif name == 'instruction':
+            self.enter_instruction()
 
     def hide_window(self):
         if self.root is not None:
@@ -661,13 +747,13 @@ class TrayApp:
                 elif kind == 'saved_err':
                     self.on_saved_err(payload)
                 elif kind == 'pending_sent':
-                    self.set_status('Отправлены смены, которые ждали сеть: %d шт. Сайт уже их видит.' % payload)
+                    self.set_status('✓ Отправлены смены, которые ждали сеть: %d шт.' % payload, 'ok')
                     self.tray_notify('Смены отправлены на GitHub: %d шт.' % payload)
                     self.refresh_data_async()
                 elif kind == 'test_ok':
-                    self.set_status('Соединение с GitHub работает, данные читаются ✓')
+                    self.set_status('✓ Соединение с GitHub работает, данные читаются', 'ok')
                 elif kind == 'test_err':
-                    self.set_status('Не удалось подключиться к GitHub: %s' % payload)
+                    self.set_status('Не удалось подключиться к GitHub: %s' % payload, 'err')
         except queue.Empty:
             pass
         if self.root is not None:
@@ -708,11 +794,10 @@ class TrayApp:
                            'Окно само свернётся в трей — открыть его обратно можно значком у часов.',
                   wraplength=380, foreground='#64748b').pack(anchor='w', pady=(6, 0))
         ttk.Button(fr, text='Инструкция с картинками: как открыть программу из трея',
-                   command=self.open_help).pack(anchor='w', pady=(8, 0))
+                   command=lambda: self.open_instruction('view')).pack(anchor='w', pady=(8, 0))
         row = ttk.Frame(fr)
         row.pack(fill='x', pady=(10, 0))
         ttk.Button(row, text='Обновить список', command=self.refresh_data_async).pack(side='left')
-        ttk.Button(row, text='Настройки GitHub…', command=lambda: self.show_frame('settings')).pack(side='right')
         return fr
 
     def enter_emp_screen(self):
@@ -841,7 +926,7 @@ class TrayApp:
                         wraplength=420, justify='left', bg='#fef9c3', fg='#854d0e', padx=10, pady=8, anchor='w')
         hint.pack(fill='x', pady=(12, 0))
         ttk.Button(fr, text='Инструкция с картинками: как открыть программу из трея',
-                   command=self.open_help).pack(anchor='w', pady=(8, 0))
+                   command=lambda: self.open_instruction('view')).pack(anchor='w', pady=(8, 0))
         self.warning_label.pack_forget()
         return fr
 
@@ -1048,7 +1133,7 @@ class TrayApp:
             return
         slot = self.current_slot
         if slot == 2 and self.slot_shift(1) is None:
-            self.set_status('Сначала сохраните первую смену, потом можно добавить вторую (кнопка вверху окна).')
+            self.set_status('Сначала сохраните первую смену, потом можно добавить вторую (кнопка вверху окна).', 'warn')
             self.switch_slot(1)
             return
         start_hm, end_hm = fmt_hm(s_min), fmt_hm(e_min)
@@ -1058,10 +1143,24 @@ class TrayApp:
         name = emp.get('name', '') if emp else ''
         self.normalize_time_var(self.start_var)
         self.normalize_time_var(self.end_var)
+        self.slot_values[slot] = (start_hm, end_hm)
+        # перед сохранением каждый раз показываем инструкцию внутри программы;
+        # кнопка «Продолжить» на ней активна сразу — листать и дочитывать не нужно
+        self._pending_save = {'slot': slot, 'date_str': date_str, 'start_hm': start_hm,
+                              'end_hm': end_hm, 'emp_id': emp_id, 'name': name}
+        self.open_instruction('before_save')
+
+    def _start_save(self, ctx):
+        slot = ctx['slot']
+        date_str = ctx['date_str']
+        start_hm = ctx['start_hm']
+        end_hm = ctx['end_hm']
+        emp_id = ctx['emp_id']
+        name = ctx['name']
         self._busy = True
         self.save_btn.config(state='disabled')
         self.update_slot_switcher()
-        self.set_status('Отправляю смену на GitHub…')
+        self.set_status('Отправляю смену на GitHub…', 'info')
         token = self.cfg.get('token')
 
         def worker():
@@ -1093,7 +1192,7 @@ class TrayApp:
         with self._state_lock:
             self.state['employeeId'] = emp_id
         self.save_state()
-        self.set_status('Сохранено на GitHub ✓ Сайт уже видит смену №%d: %s–%s. Окно сворачивается в трей.' % (slot, start_hm, end_hm))
+        self.set_status('✓ Сохранено: сайт уже видит смену №%d: %s–%s' % (slot, start_hm, end_hm), 'ok')
         self.tray_notify('Смена №%d сохранена и отправлена на GitHub ✓' % slot)
         self.update_slot_switcher()
         self.root.after(1200, self.hide_window)
@@ -1103,9 +1202,7 @@ class TrayApp:
         self.update_slot_switcher()
         self.refresh_shift_state()
         if payload == '__NOTOKEN__':
-            self.set_status('Не указан токен GitHub. Откройте «Настройки GitHub…» (из этого окна или из трея) '
-                            'и вставьте токен — без него смены не отправятся на сайт.')
-            self.show_frame('settings')
+            self.set_status('● Не настроено соединение с GitHub', 'err')
             return
         _msg, emp_id, date_str, start_hm, end_hm, slot = payload
         with self._pending_lock:
@@ -1115,13 +1212,13 @@ class TrayApp:
             items.append({'point': self.point, 'employeeId': emp_id, 'date': date_str,
                           'start': start_hm, 'end': end_hm, 'slot': slot})
             save_pending(items)
-        self.set_status('Нет связи с GitHub. Смена сохранена на этом компьютере и отправится автоматически, '
-                        'как только появится интернет.')
+        self.set_status('● Нет связи с GitHub: смена сохранена на компьютере и отправится автоматически', 'warn')
         self.tray_notify('Смена сохранена на компьютере, отправится при появлении сети.')
 
     # ----- данные с GitHub -----
     def on_data_loaded(self, data):
         self.data = data
+        self.set_status('● Соединено с GitHub ✓', 'ok')
         try:
             save_json_file(CACHE_FILE, data)
         except Exception:
@@ -1141,12 +1238,56 @@ class TrayApp:
             cached = load_json_file(CACHE_FILE, None)
             if cached:
                 self.data = cached
-                self.set_status('Список загружен с этого компьютера (GitHub сейчас недоступен).')
+                self.set_status('● Нет связи с GitHub — показан сохранённый список', 'warn')
             else:
-                self.set_status('Не удалось загрузить список с GitHub: %s' % msg)
+                self.set_status('● Нет связи с GitHub', 'err')
         self.update_emp_list()
         if self.current_screen == 'shift':
             self.refresh_shift_state()
+
+    # ----- экран инструкции внутри программы -----
+    def build_instruction_frame(self, parent):
+        fr = ttk.Frame(parent)
+        ttk.Label(fr, text='Как открыть программу обратно из трея', font=('TkDefaultFont', 15, 'bold')).pack(anchor='w')
+        self.instr_note = ttk.Label(fr, text='', wraplength=420, foreground='#475569')
+        self.instr_note.pack(anchor='w', pady=(6, 10))
+
+        def img_label(fname, target_w, parent_widget):
+            lbl = ttk.Label(parent_widget, text='')
+            path = find_help_file(fname)
+            if path:
+                try:
+                    photo = tk.PhotoImage(file=path)
+                    w = photo.width()
+                    factor = max(1, w // target_w + 1) if w > target_w else 1
+                    if factor > 1:
+                        photo = photo.subsample(factor, factor)
+                    lbl.config(image=photo)
+                    self._instr_images.append(photo)
+                except Exception:
+                    lbl.config(text='(картинка: ' + fname + ')', foreground='#64748b')
+            return lbl
+
+        ttk.Label(fr, text='1. Посмотрите в правый нижний угол экрана, у часов. Красным обведена стрелочка ^ («развернуть»):',
+                  wraplength=420).pack(anchor='w', pady=(4, 2))
+        img_label('taskbar.png', 400, fr).pack(anchor='w', pady=(0, 8))
+        ttk.Label(fr, text='2. Нажмите стрелочку ^ — откроется панелька со значками программ:',
+                  wraplength=420).pack(anchor='w', pady=(4, 2))
+        img_label('hidden-icons.png', 400, fr).pack(anchor='w', pady=(0, 8))
+        ttk.Label(fr, text='3. Дважды кликните наш значок: на WB — фиолетовый с буквой W, на Ozon — синий с кружком:',
+                  wraplength=420).pack(anchor='w', pady=(4, 2))
+        icons_row = ttk.Frame(fr)
+        icons_row.pack(anchor='w', pady=(0, 4))
+        img_label('icon-wb.png', 90, icons_row).pack(side='left', padx=(0, 6))
+        ttk.Label(icons_row, text='WB').pack(side='left', padx=(0, 18))
+        img_label('icon-ozon.png', 90, icons_row).pack(side='left', padx=(0, 6))
+        ttk.Label(icons_row, text='Ozon').pack(side='left')
+
+        self.instr_continue_btn = ttk.Button(fr, text='Продолжить', command=self.on_instruction_continue)
+        self.instr_continue_btn.pack(fill='x', pady=(12, 0))
+        self.instr_back_btn = ttk.Button(fr, text='Назад', command=self.on_instruction_back)
+        self.instr_back_btn.pack(fill='x', pady=(6, 0))
+        return fr
 
     # ----- экран настроек -----
     def build_settings_frame(self, parent):
@@ -1190,9 +1331,9 @@ class TrayApp:
             self.set_status('Не удалось сохранить настройки: %s' % e)
             return
         if not self.cfg.get('token'):
-            self.set_status('Настройки сохранены, но токен пустой: смены не будут отправляться на GitHub, пока не укажете токен.')
+            self.set_status('Настройки сохранены, но токен пустой: смены не будут отправляться на GitHub, пока не укажете токен.', 'warn')
         else:
-            self.set_status('Настройки GitHub сохранены ✓')
+            self.set_status('Настройки GitHub сохранены ✓', 'ok')
         self.refresh_data_async()
         threading.Thread(target=lambda: self.flush_pending(), daemon=True).start()
 
@@ -1209,7 +1350,7 @@ class TrayApp:
             except Exception as e:
                 self.events.put(('test_err', str(e)))
 
-        self.set_status('Проверяю соединение с GitHub…')
+        self.set_status('Проверяю соединение с GitHub…', 'info')
         threading.Thread(target=worker, daemon=True).start()
 
     # ----- запуск -----
