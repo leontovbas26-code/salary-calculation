@@ -36,8 +36,21 @@
         "ozon": 1500
       },
       "shiftPay": 2000
+    },
+    {
+      "id": "my9pivlnwoiu5w",
+      "name": "Юлия",
+      "points": [
+        "wb",
+        "ozon"
+      ],
+      "shiftPayByPoint": {
+        "wb": 2000,
+        "ozon": 1500
+      },
+      "shiftPay": 2000
     }
   ],
   "shifts": [],
-  "updatedAt": "2026-12-30T05:38:03.775Z"
+  "updatedAt": "2026-12-30T05:41:16.284Z"
 }
