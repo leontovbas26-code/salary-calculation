@@ -1,0 +1,7 @@
+# Файлы для Windows должны приходить с концами строк CRLF:
+# cmd.exe ломается о LF-only .bat (особенно блоки в скобках),
+# а PowerShell 5.1 без BOM читает русский текст как ANSI.
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.ico binary
+*.png binary
