@@ -1,28 +1,24 @@
 {
-  "version": 3,
+  "version": 4,
   "owner": "Юлия",
+  "payByPoint": {
+    "wb": 2000,
+    "ozon": 1500
+  },
   "employees": [
     {
       "id": "e1",
       "name": "Алина",
       "points": [
         "wb"
-      ],
-      "shiftPayByPoint": {
-        "wb": 2000
-      },
-      "shiftPay": 2000
+      ]
     },
     {
       "id": "e4",
       "name": "Анна",
       "points": [
         "ozon"
-      ],
-      "shiftPayByPoint": {
-        "ozon": 1500
-      },
-      "shiftPay": 1500
+      ]
     },
     {
       "id": "my9per261lt8us",
@@ -30,12 +26,7 @@
       "points": [
         "wb",
         "ozon"
-      ],
-      "shiftPayByPoint": {
-        "wb": 2000,
-        "ozon": 1500
-      },
-      "shiftPay": 2000
+      ]
     },
     {
       "id": "my9pivlnwoiu5w",
@@ -43,12 +34,7 @@
       "points": [
         "wb",
         "ozon"
-      ],
-      "shiftPayByPoint": {
-        "wb": 2000,
-        "ozon": 1500
-      },
-      "shiftPay": 2000
+      ]
     }
   ],
   "shifts": [
@@ -58,7 +44,8 @@
       "date": "2026-12-01",
       "start": "17:30",
       "end": "21:00",
-      "point": "wb"
+      "point": "wb",
+      "basePay": 2000
     },
     {
       "id": "my9pyoe2eexax3",
@@ -66,7 +53,8 @@
       "date": "2026-12-01",
       "start": "09:00",
       "end": "17:30",
-      "point": "wb"
+      "point": "wb",
+      "basePay": 2000
     }
   ],
   "updatedAt": "2026-12-30T05:53:33.434Z"

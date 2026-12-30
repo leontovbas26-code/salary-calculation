@@ -144,6 +144,15 @@ tfoot td{border-top:2px solid #e2e8f0;background:#f8fafc;font-weight:700}
 .mini-btn.danger:hover{background:#fff1f2}
 .day-edit{display:grid;grid-template-columns:1fr 1fr auto auto;gap:8px;align-items:center;width:100%}
 .day-edit input{border:1px solid #cbd5e1;border-radius:8px;padding:8px;font-size:14px;width:100%}
+.day-list li{flex-wrap:wrap}
+.shift-times{display:inline-flex;align-items:center;gap:4px}
+.shift-times input{width:96px;border:1px solid #cbd5e1;border-radius:8px;padding:6px 8px;font-size:14px;background:#fff;color:inherit}
+.group-row .point-pay{display:inline-flex;align-items:center;gap:6px;margin-left:12px;font-weight:600;color:#047857}
+.point-pay-input{width:92px;border:1px solid #047857;border-radius:8px;padding:4px 8px;font-size:14px;font-weight:700;color:#064e3b;background:#fff;outline:none}
+.overlay.confirm-overlay{z-index:80}
+.confirm-text{font-size:15px;line-height:1.5;color:#334155;margin:0 0 16px}
+.confirm-actions{display:flex;flex-direction:column;gap:8px}
+.confirm-actions .btn{width:100%}
 .foot{margin-top:40px;text-align:center;font-size:14px;color:#94a3b8}
 
 /* ---------- Окна ---------- */
@@ -212,9 +221,9 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
      Настройки и вспомогательные функции
      ===================================================== */
   var DEFAULT_SHIFT_PAY_BY_POINT = { wb: 2000, ozon: 1500 };
-  var FULL_SHIFT_MINUTES = 12 * 60; // базовая сумма сотрудника — за 12 часов, дальше считаем пропорционально времени
+  var FULL_SHIFT_MINUTES = 12 * 60; // базовая сумма пункта — за 12 часов, дальше считаем пропорционально времени
   var OLD_DEFAULT_SHIFT_PAY = 2400; // прежний общий дефолт — для разовой миграции старых данных
-  var DATA_VERSION = 3;
+  var DATA_VERSION = 4;
   var LS_DATA = 'pvz-data-v2';
   var LS_CFG = 'pvz-github-cfg';
   var POINTS = {
@@ -295,11 +304,47 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     if (s && isPoint(s.point)) return s.point;
     return empPoints(e)[0];
   }
+  function normalizePayByPoint(src) {
+    src = src && typeof src === 'object' ? src : {};
+    return {
+      wb: typeof src.wb === 'number' && isFinite(src.wb) ? src.wb : DEFAULT_SHIFT_PAY_BY_POINT.wb,
+      ozon: typeof src.ozon === 'number' && isFinite(src.ozon) ? src.ozon : DEFAULT_SHIFT_PAY_BY_POINT.ozon
+    };
+  }
+  function pointBasePay(point) {
+    var pt = isPoint(point) ? point : 'wb';
+    var by = typeof data !== 'undefined' && data && data.payByPoint && typeof data.payByPoint === 'object' ? data.payByPoint : {};
+    return typeof by[pt] === 'number' && isFinite(by[pt]) ? by[pt] : defaultShiftPay(pt);
+  }
+  function shiftBasePay(e, s) {
+    if (s && typeof s.basePay === 'number' && isFinite(s.basePay)) return s.basePay;
+    return pointBasePay(shiftPoint(e, s));
+  }
   function payForMinutes(e, point, minutes) {
     var mins = Math.max(0, Number(minutes) || 0);
-    return Math.round(empShiftPay(e, point) * mins / FULL_SHIFT_MINUTES);
+    return Math.round(pointBasePay(point) * mins / FULL_SHIFT_MINUTES);
   }
-  function shiftPayAmount(e, s) { return payForMinutes(e, shiftPoint(e, s), shiftMinutes(s.start, s.end)); }
+  function shiftPayAmount(e, s) {
+    var mins = shiftMinutes(s.start, s.end);
+    return Math.round(shiftBasePay(e, s) * mins / FULL_SHIFT_MINUTES);
+  }
+  function applyPointPayChange(pt, newAmount, mode) {
+    pt = isPoint(pt) ? pt : 'wb';
+    newAmount = Math.max(0, Number(newAmount) || 0);
+    var oldAmount = pointBasePay(pt);
+    data.payByPoint = normalizePayByPoint(data.payByPoint);
+    if (mode === 'reprice') {
+      data.shifts.forEach(function (s) { if (shiftPoint(null, s) === pt) s.basePay = newAmount; });
+    } else {
+      data.shifts.forEach(function (s) {
+        if (shiftPoint(null, s) === pt && !(typeof s.basePay === 'number' && isFinite(s.basePay))) {
+          var emp = data.employees.filter(function (e) { return e.id === s.employeeId; })[0];
+          s.basePay = emp ? empShiftPay(emp, pt) : oldAmount;
+        }
+      });
+    }
+    data.payByPoint[pt] = newAmount;
+  }
   function pointsLabel(e) {
     var pts = empPoints(e);
     if (pts.length > 1) return 'WB + OZON (оба пункта)';
@@ -325,10 +370,11 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     return {
       version: DATA_VERSION,
       owner: 'Мама',
+      payByPoint: { wb: DEFAULT_SHIFT_PAY_BY_POINT.wb, ozon: DEFAULT_SHIFT_PAY_BY_POINT.ozon },
       employees: [
-        { id: 'e1', name: 'Алина', points: ['wb'],   shiftPayByPoint: { wb: DEFAULT_SHIFT_PAY_BY_POINT.wb },     shiftPay: DEFAULT_SHIFT_PAY_BY_POINT.wb },
-        { id: 'e3', name: 'Лера',  points: ['ozon'], shiftPayByPoint: { ozon: DEFAULT_SHIFT_PAY_BY_POINT.ozon }, shiftPay: DEFAULT_SHIFT_PAY_BY_POINT.ozon },
-        { id: 'e4', name: 'Анна',  points: ['ozon'], shiftPayByPoint: { ozon: DEFAULT_SHIFT_PAY_BY_POINT.ozon }, shiftPay: DEFAULT_SHIFT_PAY_BY_POINT.ozon }
+        { id: 'e1', name: 'Алина', points: ['wb'] },
+        { id: 'e3', name: 'Лера',  points: ['ozon'] },
+        { id: 'e4', name: 'Анна',  points: ['ozon'] }
       ],
       shifts: [],
       updatedAt: null
@@ -369,31 +415,37 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     var pt = isPoint(s.point) && (!pts.length || pts.indexOf(s.point) !== -1)
       ? s.point
       : (pts[0] || (isPoint(s.point) ? s.point : 'wb'));
+    var basePay = typeof s.basePay === 'number' && isFinite(s.basePay)
+      ? s.basePay
+      : (emp ? empShiftPay(emp, pt) : defaultShiftPay(pt));
     return {
       id: String(s.id || uid()),
       employeeId: String(s.employeeId || ''),
       date: String(s.date || todayISO()),
       start: String(s.start || '09:00'),
       end: String(s.end || '21:00'),
-      point: pt
+      point: pt,
+      basePay: basePay
     };
   }
   function normalize(d) {
     d = d && typeof d === 'object' ? d : {};
     var migrateOldDefault = !d.version || Number(d.version) < 2;
-    var employees = Array.isArray(d.employees) ? d.employees.map(function (e) { return normalizeEmployee(e, migrateOldDefault); }) : [];
+    var employeesWithLegacyPay = Array.isArray(d.employees) ? d.employees.map(function (e) { return normalizeEmployee(e, migrateOldDefault); }) : [];
     var empById = {};
-    employees.forEach(function (e) { empById[e.id] = e; });
+    employeesWithLegacyPay.forEach(function (e) { empById[e.id] = e; });
+    var employees = employeesWithLegacyPay.map(function (e) { return { id: e.id, name: e.name, points: e.points }; });
     return {
       version: DATA_VERSION,
       owner: (d.owner && String(d.owner).trim()) || 'Мама',
+      payByPoint: normalizePayByPoint(d.payByPoint),
       employees: employees,
       shifts: Array.isArray(d.shifts) ? d.shifts.map(function (s) { return normalizeShift(s, empById); }) : [],
       updatedAt: d.updatedAt || null
     };
   }
   function sameData(a, b) {
-    return JSON.stringify([a.owner, a.employees, a.shifts]) === JSON.stringify([b.owner, b.employees, b.shifts]);
+    return JSON.stringify([a.owner, a.payByPoint, a.employees, a.shifts]) === JSON.stringify([b.owner, b.payByPoint, b.employees, b.shifts]);
   }
   function loadLocal() {
     try { var raw = localStorage.getItem(LS_DATA); if (raw) return normalize(JSON.parse(raw)); } catch (e) {}
@@ -411,7 +463,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       else localStorage.removeItem(LS_LOCAL_DIRTY);
     } catch (e) {}
   }
-  var view = { filter: 'all', month: monthOf(todayISO()), expanded: null, editingName: false };
+  var view = { filter: 'all', month: monthOf(todayISO()), expanded: null, editingName: false, editingPointPay: null };
 
   /* =====================================================
      Подключение к GitHub (база данных = data.json в репозитории)
@@ -723,7 +775,13 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       var group = rows.filter(function (r) { return g.test(r); })
         .sort(function (a, b) { return a.e.name.localeCompare(b.e.name, 'ru'); });
       if (!group.length) return;
-      body += '<tr class="group-row"><td colspan="' + colspan + '">' + esc(g.title) + '<span class="grp-sub">' + group.length + ' сотр.</span></td></tr>';
+      var payHtml;
+      if (view.editingPointPay === g.key) {
+        payHtml = '<span class="point-pay"><span>За 12 ч:</span><input class="point-pay-input" type="number" min="0" data-point="' + g.key + '" value="' + pointBasePay(g.key) + '" aria-label="Новая сумма за 12 часов: ' + esc(POINTS[g.key].label) + '"><span>₽</span><button class="mini-btn" data-act="save-point-pay" data-point="' + g.key + '">Сохранить</button><button class="mini-btn" data-act="cancel-point-pay">Отмена</button></span>';
+      } else {
+        payHtml = '<span class="point-pay"><span>За 12 ч: ' + money(pointBasePay(g.key)) + '</span><button class="mini-btn" data-act="edit-point-pay" data-point="' + g.key + '" title="Изменить сумму за 12 часов (' + esc(POINTS[g.key].label) + ')">✎</button></span>';
+      }
+      body += '<tr class="group-row"><td colspan="' + colspan + '">' + esc(g.title) + '<span class="grp-sub">' + group.length + ' сотр.</span>' + payHtml + '</td></tr>';
       group.forEach(function (r) {
         var e = r.e;
         // карта: дата -> смены этого сотрудника
@@ -735,7 +793,6 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
         body += '<tr class="row"><td class="sticky-col">' +
           '<div class="emp-name">' + esc(e.name) + '</div>' +
           '<div class="emp-badges">' + pointBadges(e) + '</div>' +
-          '<div class="emp-rate"><span>За 12 ч · ' + POINTS[r.point].short + '</span><input class="rate-input" type="number" min="0" data-id="' + esc(e.id) + '" data-point="' + r.point + '" value="' + empShiftPay(e, r.point) + '" placeholder="0" aria-label="Сумма за 12 часов (' + esc(POINTS[r.point].label) + '): ' + esc(e.name) + '"><span>₽</span></div>' +
           '</td>';
         for (var d2 = 1; d2 <= days; d2++) {
           var iso2 = isoForDay(view.month, d2);
@@ -771,7 +828,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
         '<div class="panel-head"><h2>Зарплата сотрудников</h2>' +
           '<div class="month"><button data-act="prev" aria-label="Предыдущий месяц">‹</button><span>' + esc(monthLabel(view.month)) + '</span><button data-act="next" aria-label="Следующий месяц">›</button></div></div>' +
         table +
-        '<p class="note">Сотрудник на оба пункта появляется в таблице дважды: в группе WB и в группе Ozon. На один день у сотрудника на пункте только одна смена: если она уже добавлена, её можно только изменить или удалить. Зарплата считается по фактическому времени: сумма за 12 ч делится пропорционально отработанным часам (например, 6 ч из 12 — половина суммы).</p>' +
+        '<p class="note">Сотрудник на оба пункта появляется в таблице дважды: в группе WB и в группе Ozon. Сумма за 12 часов задаётся у самого пункта в заголовке группы. На один день у сотрудника на пункте только одна смена: если она уже добавлена, её можно только изменить или удалить. Зарплата считается по фактическому времени: сумма за 12 ч делится пропорционально отработанным часам (например, 6 ч из 12 — половина суммы).</p>' +
       '</section>' +
       '<div class="actions-row">' +
         '<button class="btn outline" data-act="add-emp">Добавить сотрудника</button>' +
@@ -802,13 +859,70 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
   function closeModal() {
     if (modalEl) { modalEl.remove(); modalEl = null; document.body.style.overflow = ''; }
   }
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModal(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !document.querySelector('.confirm-overlay')) closeModal(); });
 
   function toast(text) {
     var t = document.createElement('div');
     t.className = 'toast'; t.textContent = text;
     document.body.appendChild(t);
     setTimeout(function () { t.remove(); }, 3500);
+  }
+
+  function siteConfirm(opts) {
+    return new Promise(function (resolve) {
+      var finished = false;
+      var root = document.createElement('div');
+      root.className = 'overlay confirm-overlay';
+      var btns = (opts.buttons || []).map(function (b) {
+        return '<button type="button" class="btn ' + esc(b.className || 'gray') + '" data-val="' + esc(b.value) + '">' + esc(b.label) + '</button>';
+      }).join('');
+      root.innerHTML = '<div class="modal pop confirm-modal"><div class="modal-head"><h2>' + esc(opts.title || 'Подтверждение') + '</h2><button class="x" data-close aria-label="Закрыть">✕</button></div>' +
+        '<p class="confirm-text">' + esc(opts.text || '') + '</p><div class="confirm-actions">' + btns + '</div></div>';
+      document.body.appendChild(root);
+      document.body.style.overflow = 'hidden';
+      function done(v) {
+        if (finished) return;
+        finished = true;
+        document.removeEventListener('keydown', onKey, true);
+        root.remove();
+        if (!document.querySelector('.overlay')) document.body.style.overflow = '';
+        resolve(v);
+      }
+      function onKey(e) { if (e.key === 'Escape') done(null); }
+      document.addEventListener('keydown', onKey, true);
+      root.querySelectorAll('[data-val]').forEach(function (btn) {
+        btn.addEventListener('click', function () { done(btn.getAttribute('data-val')); });
+      });
+      root.querySelector('[data-close]').addEventListener('click', function () { done(null); });
+      root.addEventListener('mousedown', function (e) { if (e.target === root) done(null); });
+    });
+  }
+
+  function savePointPayFromUI(pt) {
+    if (!isPoint(pt)) return;
+    var inp = document.querySelector('.point-pay-input[data-point="' + pt + '"]');
+    if (!inp) return;
+    var newAmount = Math.max(0, Number(inp.value) || 0);
+    var oldAmount = pointBasePay(pt);
+    if (newAmount === oldAmount) { view.editingPointPay = null; render(); return; }
+    siteConfirm({
+      title: 'Сумма за 12 часов: ' + POINTS[pt].label,
+      text: 'Сейчас за 12 часов: ' + money(oldAmount) + '. Новая сумма: ' + money(newAmount) + '. Что сделать со старыми сменами?',
+      buttons: [
+        { label: 'Оставить старые смены по старой сумме', value: 'keep', className: 'outline' },
+        { label: 'Пересчитать старые смены по новой сумме', value: 'reprice', className: 'primary' }
+      ]
+    }).then(function (choice) {
+      if (choice === 'keep' || choice === 'reprice') {
+        applyPointPayChange(pt, newAmount, choice);
+        view.editingPointPay = null;
+        commit();
+        toast(choice === 'reprice' ? 'Старые смены пересчитаны по новой сумме' : 'Новые смены будут считаться по новой сумме');
+      } else {
+        view.editingPointPay = null;
+        render();
+      }
+    });
   }
 
   function dlgAddEmployee() {
@@ -818,33 +932,22 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       '<label class="check"><input type="checkbox" name="p-wb"> Wildberries (WB)</label>' +
       '<label class="check"><input type="checkbox" name="p-ozon"> Ozon</label></fieldset>' +
       '<label class="field"><span>Имя сотрудника</span><input name="ename" class="inp" placeholder="Например, Мария" autocomplete="off" required></label>' +
-      '<div class="grid2">' +
-      '<label class="field"><span>WB за 12 ч, ₽</span><input name="pay-wb" type="number" min="0" class="inp" value="' + DEFAULT_SHIFT_PAY_BY_POINT.wb + '"></label>' +
-      '<label class="field"><span>Ozon за 12 ч, ₽</span><input name="pay-ozon" type="number" min="0" class="inp" value="' + DEFAULT_SHIFT_PAY_BY_POINT.ozon + '"></label></div>' +
       '<div id="err" class="errmsg"></div>' +
       '<div class="actions"><button class="btn primary" type="submit">Добавить сотрудника</button></div></form>');
     var f = $('#f', el);
     if (view.filter === 'wb') f.elements['p-wb'].checked = true;
     else if (view.filter === 'ozon') f.elements['p-ozon'].checked = true;
     else f.elements['p-wb'].checked = true;
-    function syncEnabled() {
-      f.elements['pay-wb'].disabled = !f.elements['p-wb'].checked;
-      f.elements['pay-ozon'].disabled = !f.elements['p-ozon'].checked;
-    }
-    f.elements['p-wb'].addEventListener('change', syncEnabled);
-    f.elements['p-ozon'].addEventListener('change', syncEnabled);
-    syncEnabled();
     f.elements.ename.focus();
     f.addEventListener('submit', function (ev) {
       ev.preventDefault();
       var name = f.elements.ename.value.trim();
       if (!name) return;
       var points = [];
-      var payByPoint = {};
-      if (f.elements['p-wb'].checked) { points.push('wb'); payByPoint.wb = Math.max(0, Number(f.elements['pay-wb'].value) || 0); }
-      if (f.elements['p-ozon'].checked) { points.push('ozon'); payByPoint.ozon = Math.max(0, Number(f.elements['pay-ozon'].value) || 0); }
+      if (f.elements['p-wb'].checked) points.push('wb');
+      if (f.elements['p-ozon'].checked) points.push('ozon');
       if (!points.length) { $('#err', el).textContent = 'Выберите хотя бы один пункт.'; return; }
-      data.employees.push({ id: uid(), name: name, points: points, shiftPayByPoint: payByPoint, shiftPay: payByPoint[points[0]] });
+      data.employees.push({ id: uid(), name: name, points: points });
       closeModal(); commit();
     });
   }
@@ -883,7 +986,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       empPoints(e).forEach(function (pt) { options.push({ value: e.id + '|' + pt, emp: e, point: pt }); });
     });
     var groups = options.map(function (o) {
-      return '<option value="' + esc(o.value) + '">' + esc(o.emp.name) + ' — ' + esc(POINTS[o.point].label) + ' (' + esc(POINTS[o.point].short) + ') · ' + money(empShiftPay(o.emp, o.point)) + ' за 12 ч</option>';
+      return '<option value="' + esc(o.value) + '">' + esc(o.emp.name) + ' — ' + esc(POINTS[o.point].label) + ' (' + esc(POINTS[o.point].short) + ') · ' + money(pointBasePay(o.point)) + ' за 12 ч</option>';
     }).join('');
     var el = openModal('Добавить з/п',
       '<form id="f">' +
@@ -934,7 +1037,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       var sel = selected();
       if (!sel.emp || !E.date.value || !E.start.value || !E.end.value) return;
       if (existingShift()) { upd(); return; }
-      data.shifts.push({ id: uid(), employeeId: sel.emp.id, date: E.date.value, start: E.start.value, end: E.end.value, point: sel.point });
+      data.shifts.push({ id: uid(), employeeId: sel.emp.id, date: E.date.value, start: E.start.value, end: E.end.value, point: sel.point, basePay: pointBasePay(sel.point) });
       view.month = monthOf(E.date.value);
       closeModal(); commit();
     });
@@ -946,14 +1049,10 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     var pts = empPoints(emp);
     var selectedPoint = isPoint(presetPoint) && pts.indexOf(presetPoint) !== -1 ? presetPoint
       : (view.filter !== 'all' && pts.indexOf(view.filter) !== -1 ? view.filter : pts[0]);
-    var pointOptions = pts.map(function (pt) {
-      return '<option value="' + pt + '">' + esc(POINTS[pt].label) + ' (' + esc(POINTS[pt].short) + ') — ' + money(empShiftPay(emp, pt)) + ' за 12 ч</option>';
-    }).join('');
     var el = openModal(esc(emp.name) + ' — ' + esc(dayTitle(date)),
-      '<p class="hint" id="day-hint">' + esc(pointsLabel(emp)) + ' · ' + esc(POINTS[selectedPoint].label) + ' за 12 ч: ' + money(empShiftPay(emp, selectedPoint)) + '</p>' +
+      '<p class="hint" id="day-hint">' + esc(pointsLabel(emp)) + ' · ' + esc(POINTS[selectedPoint].label) + ' за 12 ч: ' + money(pointBasePay(selectedPoint)) + '</p>' +
       '<ul class="day-list" id="day-list"></ul>' +
       '<form id="f">' +
-      '<label class="field"><span>Пункт смены</span><select name="point" class="inp">' + pointOptions + '</select></label>' +
       '<div class="grid2" id="add-times"><label class="field"><span>Смена: с</span><input name="start" type="time" class="inp" value="09:00" required></label>' +
       '<label class="field"><span>до</span><input name="end" type="time" class="inp" value="21:00" required></label></div>' +
       '<div class="preview" id="add-preview"><span id="pv-l"></span><b class="num" id="pv-r"></b></div>' +
@@ -961,10 +1060,8 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     var f = $('#f', el), E = f.elements;
     var listEl = $('#day-list', el);
     var addTimes = $('#add-times', el), addPreview = $('#add-preview', el), addActions = $('#add-actions', el);
-    E.point.value = selectedPoint;
     function curPoint() {
-      var pt = E.point.value;
-      return pts.indexOf(pt) !== -1 ? pt : selectedPoint;
+      return pts.indexOf(selectedPoint) !== -1 ? selectedPoint : pts[0];
     }
 
     function dayShifts() {
@@ -976,7 +1073,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       var pt = curPoint();
       var m = shiftMinutes(E.start.value, E.end.value);
       var kind = m >= FULL_SHIFT_MINUTES ? 'полная смена 12 ч' : 'неполная смена — сумма пропорционально времени';
-      $('#day-hint', el).textContent = pointsLabel(emp) + ' · ' + POINTS[pt].label + ' за 12 ч: ' + money(empShiftPay(emp, pt));
+      $('#day-hint', el).textContent = pointsLabel(emp) + ' · ' + POINTS[pt].label + ' за 12 ч: ' + money(pointBasePay(pt));
       $('#pv-l', el).textContent = fmtDur(m) + ' · ' + kind + ' · ' + POINTS[pt].label;
       $('#pv-r', el).textContent = money(payForMinutes(emp, pt, m));
     }
@@ -987,9 +1084,9 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       } else {
         listEl.innerHTML = list.map(function (s) {
           var m = shiftMinutes(s.start, s.end);
-          return '<li data-sid="' + esc(s.id) + '"><span><span class="badge ' + shiftPoint(emp, s) + '"><i></i>' + POINTS[shiftPoint(emp, s)].short + '</span> <b>' + esc(s.start) + '–' + esc(s.end) + '</b> · ' + fmtDur(m) + ' · <b style="color:#047857">' + money(shiftPayAmount(emp, s)) + '</b></span>' +
-            '<span class="row-actions"><button type="button" class="mini-btn" data-edit="' + esc(s.id) + '">✎</button>' +
-            '<button type="button" class="mini-btn danger" data-del="' + esc(s.id) + '">✕</button></span></li>';
+          return '<li data-sid="' + esc(s.id) + '"><span><span class="badge ' + shiftPoint(emp, s) + '"><i></i>' + POINTS[shiftPoint(emp, s)].short + '</span> <span class="shift-times"><input type="time" class="shift-start" data-shift-start="' + esc(s.id) + '" value="' + esc(s.start) + '" aria-label="С"><span>–</span><input type="time" class="shift-end" data-shift-end="' + esc(s.id) + '" value="' + esc(s.end) + '" aria-label="До"></span> · <span class="shift-dur">' + fmtDur(m) + '</span> · <b style="color:#047857">' + money(shiftPayAmount(emp, s)) + '</b></span>' +
+            '<span class="row-actions">' +
+            '<button type="button" class="mini-btn danger" data-del="' + esc(s.id) + '" title="Удалить смену">✕</button></span></li>';
         }).join('');
       }
       var hasShift = list.length > 0;
@@ -999,38 +1096,42 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       upd();
     }
     listEl.addEventListener('click', function (ev) {
-      var delBtn = ev.target.closest('[data-del]');
-      var editBtn = ev.target.closest('[data-edit]');
-      if (delBtn) {
-        if (confirm('Удалить эту смену? Зарплата пересчитается.')) {
-          data.shifts = data.shifts.filter(function (s) { return s.id !== delBtn.getAttribute('data-del'); });
-          commit(); refresh();
-        }
+      var delYes = ev.target.closest('[data-del-yes]');
+      if (delYes) {
+        var sidYes = delYes.getAttribute('data-del-yes');
+        data.shifts = data.shifts.filter(function (s) { return s.id !== sidYes; });
+        commit(); refresh();
         return;
       }
-      if (editBtn) {
-        var sid = editBtn.getAttribute('data-edit');
-        var s = data.shifts.filter(function (x) { return x.id === sid; })[0];
-        if (!s) return;
-        var li = editBtn.closest('li');
-        li.innerHTML = '<span class="day-edit"><input type="time" value="' + esc(s.start) + '" aria-label="С"><input type="time" value="' + esc(s.end) + '" aria-label="До">' +
-          '<button type="button" class="mini-btn" data-save>Сохранить</button><button type="button" class="mini-btn" data-cancel>Отмена</button></span>';
-        var inputs = li.querySelectorAll('input');
-        li.querySelector('[data-save]').addEventListener('click', function () {
-          s.start = inputs[0].value; s.end = inputs[1].value;
-          commit(); refresh();
-        });
-        li.querySelector('[data-cancel]').addEventListener('click', refresh);
+      if (ev.target.closest('[data-del-no]')) { refresh(); return; }
+      var delBtn = ev.target.closest('[data-del]');
+      if (delBtn) {
+        var sid = delBtn.getAttribute('data-del');
+        var li = delBtn.closest('li');
+        li.innerHTML = '<span style="color:#be123c;font-weight:600">Удалить эту смену? Зарплата пересчитается.</span>' +
+          '<span class="row-actions"><button type="button" class="mini-btn danger" data-del-yes="' + esc(sid) + '">Удалить</button>' +
+          '<button type="button" class="mini-btn" data-del-no>Отмена</button></span>';
       }
     });
-    E.point.addEventListener('change', refresh);
+    listEl.addEventListener('change', function (ev) {
+      var inp = ev.target;
+      if (!inp || !inp.getAttribute) return;
+      var sid = inp.getAttribute('data-shift-start') || inp.getAttribute('data-shift-end');
+      if (!sid) return;
+      var s = data.shifts.filter(function (x) { return x.id === sid; })[0];
+      if (!s) return;
+      if (!inp.value) { refresh(); return; }
+      if (inp.getAttribute('data-shift-start')) s.start = inp.value;
+      else s.end = inp.value;
+      commit(); refresh();
+    });
     f.addEventListener('input', upd); f.addEventListener('change', upd);
     f.addEventListener('submit', function (ev) {
       ev.preventDefault();
       if (!E.start.value || !E.end.value) return;
       if (dayShifts().length) { toast('Смена уже добавлена — измените её в списке выше'); refresh(); return; }
       var pt = curPoint();
-      data.shifts.push({ id: uid(), employeeId: empId, date: date, start: E.start.value, end: E.end.value, point: pt });
+      data.shifts.push({ id: uid(), employeeId: empId, date: date, start: E.start.value, end: E.end.value, point: pt, basePay: pointBasePay(pt) });
       view.month = monthOf(date);
       commit(); refresh();
       toast('Добавлено (' + POINTS[pt].label + '): +' + money(payForMinutes(emp, pt, shiftMinutes(E.start.value, E.end.value))) + ' к зарплате');
@@ -1100,28 +1201,35 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
         }
         var remote = normalize(g.data);
         sha = g.sha;
-        var useRemote = true;
-        if (data.shifts.length > 0 && !sameData(remote, data)) {
-          useRemote = confirm('В репозитории уже есть данные.\n\nОК — загрузить их сюда (данные на этом устройстве будут заменены).\nОтмена — записать в репозиторий данные с этого устройства.');
-        }
-        if (useRemote) {
-          data = normalize(remote); saveLocal();
-          localDirty = false; saveLocalDirty();
-          render(); setSync('saved');
-          toast('Данные загружены из репозитория');
-        } else {
-          dirty = true; setSync('pending');
-          return flush().then(function () { toast('Данные записаны в репозиторий'); });
-        }
+        var needChoice = data.shifts.length > 0 && !sameData(remote, data);
+        var choicePromise = needChoice ? siteConfirm({
+          title: 'Данные уже есть в репозитории',
+          text: 'Загрузить данные из репозитория сюда (текущие данные на этом устройстве будут заменены) или записать в репозиторий данные с этого устройства?',
+          buttons: [
+            { label: 'Загрузить из репозитория', value: 'remote', className: 'outline' },
+            { label: 'Записать данные с этого устройства', value: 'local', className: 'primary' }
+          ]
+        }) : Promise.resolve('remote');
+        return choicePromise.then(function (choice) {
+          if (!choice) throw { cancelled: true, message: 'Подключение отменено' };
+          if (choice === 'remote') {
+            data = normalize(remote); saveLocal();
+            localDirty = false; saveLocalDirty();
+            render(); setSync('saved');
+            toast('Данные загружены из репозитория');
+          } else {
+            dirty = true; setSync('pending');
+            return flush().then(function () { toast('Данные записаны в репозиторий'); });
+          }
+        });
       })
-      .catch(function (e) { cfg = prev; throw e; });
+      .catch(function (e) { cfg = prev; saveCfg(); throw e; });
   }
 
   /* =====================================================
      События
      ===================================================== */
   document.addEventListener('click', function (e) {
-    if (e.target.closest('.rate-input') || e.target.closest('.emp-rate')) return;
     var t = e.target.closest('[data-act]');
     if (!t) return;
     var act = t.getAttribute('data-act'), id = t.getAttribute('data-id');
@@ -1135,29 +1243,20 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       case 'del-emp': dlgDeleteEmployee(); break;
       case 'add-shift': dlgAddShift(); break;
       case 'open-day': dlgDay(id, t.getAttribute('data-date'), t.getAttribute('data-point')); break;
-      case 'del-shift':
-        if (confirm('Удалить эту смену?')) {
-          data.shifts = data.shifts.filter(function (s) { return s.id !== id; });
-          commit();
-        }
+      case 'edit-point-pay':
+        view.editingPointPay = t.getAttribute('data-point');
+        render();
+        var ppi = $('.point-pay-input');
+        if (ppi) { ppi.focus(); ppi.select(); }
         break;
+      case 'save-point-pay': savePointPayFromUI(t.getAttribute('data-point')); break;
+      case 'cancel-point-pay': view.editingPointPay = null; render(); break;
     }
   });
 
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.id === 'filter') { view.filter = t.value; render(); }
-    else if (t.classList && t.classList.contains('rate-input')) {
-      var emp = data.employees.filter(function (x) { return x.id === t.getAttribute('data-id'); })[0];
-      if (emp) {
-        var pt = t.getAttribute('data-point');
-        if (!isPoint(pt) || !hasPoint(emp, pt)) pt = empPoints(emp)[0];
-        emp.shiftPayByPoint = emp.shiftPayByPoint && typeof emp.shiftPayByPoint === 'object' ? emp.shiftPayByPoint : {};
-        emp.shiftPayByPoint[pt] = Math.max(0, Number(t.value) || 0);
-        emp.shiftPay = empShiftPay(emp, empPoints(emp)[0]);
-        commit();
-      }
-    }
   });
 
   function finishNameEdit() {
@@ -1171,6 +1270,10 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
   document.addEventListener('focusout', function (e) { if (e.target.id === 'owner-input') finishNameEdit(); });
   document.addEventListener('keydown', function (e) {
     if (e.target.id === 'owner-input' && e.key === 'Enter') { e.preventDefault(); finishNameEdit(); }
+    if (e.target.classList && e.target.classList.contains('point-pay-input')) {
+      if (e.key === 'Enter') { e.preventDefault(); savePointPayFromUI(e.target.getAttribute('data-point')); }
+      else if (e.key === 'Escape') { view.editingPointPay = null; render(); }
+    }
   });
 
   /* =====================================================
