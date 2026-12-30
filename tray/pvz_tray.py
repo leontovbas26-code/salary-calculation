@@ -1,0 +1,1148 @@
+# -*- coding: utf-8 -*-
+"""
+Трей-программа учёта рабочего времени на ПВЗ.
+
+Одна и та же программа собирается в два разных .exe:
+  * PVZ-WB.exe   — только Wildberries (для компьютера WB)
+  * PVZ-Ozon.exe — только Ozon (для компьютера Ozon)
+
+Как это работает:
+  * Программа запускается при входе в Windows и живёт в трее.
+  * В 07:00 (или при первом включении компьютера после 07:00) она
+    открывается сама. Если в этот день уже открывалась — второй раз
+    в этот день не всплывает, даже после перезагрузки компьютера.
+  * Сотрудник выбирает, кто он, — окно сворачивается в трей.
+  * Из трея открывается форма ввода времени: дата берётся
+    сегодняшняя с компьютера, выбирается только начало и конец.
+  * Короткие смены: меньше 2 часов — предупреждение «подозрительно
+    мало, похоже на попытку обмануть» + подтверждение удержанием
+    кнопки 10 секунд; 1 час и меньше — сохранить нельзя.
+  * Сохранение автоматически записывает смену в data.json на
+    GitHub, и сайт показывает её без каких-либо действий.
+
+Настройки этого компьютера (токен GitHub и т.п.) хранятся в
+%LOCALAPPDATA%\\PVZ\\config.json и никогда не попадают в репозиторий.
+"""
+
+import base64
+import copy
+import json
+import math
+import os
+import queue
+import random
+import socket
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+
+try:
+    import tkinter as tk
+    from tkinter import messagebox, ttk
+except Exception:  # на рабочем компьютере tkinter есть в составе Python
+    tk = None
+    ttk = None
+    messagebox = None
+
+# ---------------------------------------------------------------------------
+# Настройки (можно менять под себя)
+# ---------------------------------------------------------------------------
+SHOW_HOUR = 7                 # окно открывается в 07:00
+BLOCK_MINUTES = 60            # 1 час и меньше — сохранить смену нельзя
+SUSPICIOUS_MINUTES = 120      # меньше 2 часов — «подозрительно мало» + 10 секунд подтверждения
+CONFIRM_SECONDS = 10          # сколько секунд удерживать кнопку подтверждения
+CHECK_INTERVAL = 15           # секунд: как часто проверять «пора ли открываться»
+FULL_SHIFT_MINUTES = 720      # 12 часов — базовая смена
+
+POINT = ''  # выставляют обёртки pvz_wb_main.py / pvz_ozon_main.py (или аргумент --point)
+
+POINT_INFO = {
+    'wb':   {'label': 'Wildberries', 'short': 'WB',   'color': '#6d28d9', 'default_pay': 2000, 'port': 49261},
+    'ozon': {'label': 'Ozon',        'short': 'OZON', 'color': '#005bff', 'default_pay': 1500, 'port': 49262},
+}
+
+APP_DIR = os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'PVZ')
+CONFIG_FILE = os.path.join(APP_DIR, 'config.json')
+STATE_FILE = os.path.join(APP_DIR, 'state.json')
+CACHE_FILE = os.path.join(APP_DIR, 'cache.json')
+PENDING_FILE = os.path.join(APP_DIR, 'pending.json')
+LOG_FILE = os.path.join(APP_DIR, 'error.log')
+
+DEFAULT_CONFIG = {
+    'point': '',
+    'owner': 'leontovbas26-code',
+    'repo': 'salary-calculation',
+    'branch': 'main',
+    'token': '',
+}
+DEFAULT_STATE = {'lastShownDate': '', 'employeeId': ''}
+
+WEEKDAYS_RU = ['понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье']
+
+
+# ---------------------------------------------------------------------------
+# Чистая логика (без сети и без окон) — её тестируем отдельно
+# ---------------------------------------------------------------------------
+def parse_hm(text):
+    """'9', '9:5', '09:05' -> минуты от полуночи или None."""
+    if text is None:
+        return None
+    t = str(text).strip()
+    if not t:
+        return None
+    if ':' in t:
+        parts = t.split(':')
+        if len(parts) != 2:
+            return None
+        try:
+            h = int(parts[0].strip())
+            m = int(parts[1].strip())
+        except ValueError:
+            return None
+    else:
+        try:
+            h = int(t)
+            m = 0
+        except ValueError:
+            return None
+    if not (0 <= h <= 23 and 0 <= m <= 59):
+        return None
+    return h * 60 + m
+
+
+def fmt_hm(minutes):
+    return '%02d:%02d' % (minutes // 60, minutes % 60)
+
+
+def shift_minutes(start_min, end_min):
+    """Длительность смены в минутах; конец раньше начала — смена через полночь."""
+    diff = end_min - start_min
+    if diff <= 0:
+        diff += 1440
+    return diff
+
+
+def classify_duration(minutes):
+    """'block' — нельзя сохранять; 'suspicious' — нужно подтверждение; 'ok' — обычная смена."""
+    if minutes <= BLOCK_MINUTES:
+        return 'block'
+    if minutes < SUSPICIOUS_MINUTES:
+        return 'suspicious'
+    return 'ok'
+
+
+def fmt_duration(minutes):
+    h, m = divmod(minutes, 60)
+    if h and m:
+        return '%d ч %02d мин' % (h, m)
+    if h:
+        return '%d ч' % h
+    return '%d мин' % m
+
+
+def pay_preview(base_pay, minutes):
+    """Зарплата за фактическое время — так же, как на сайте (half-up)."""
+    return int(math.floor(base_pay * minutes / FULL_SHIFT_MINUTES + 0.5))
+
+
+def money(n):
+    s = '{:,}'.format(int(round(n))).replace(',', ' ')
+    return s + ' ₽'
+
+
+def today_str(now_dt=None):
+    return (now_dt or datetime.now()).strftime('%Y-%m-%d')
+
+
+def should_auto_show(now_dt, last_shown_date):
+    """Пора ли открываться сейчас: время >= 07:00 и сегодня ещё не открывались."""
+    if last_shown_date == now_dt.strftime('%Y-%m-%d'):
+        return False
+    return (now_dt.hour, now_dt.minute) >= (SHOW_HOUR, 0)
+
+
+def today_label(now_dt=None):
+    dt = now_dt or datetime.now()
+    return '%02d.%02d.%d (%s, сегодня)' % (dt.day, dt.month, dt.year, WEEKDAYS_RU[dt.weekday()])
+
+
+def now_iso_z():
+    dt = datetime.now(timezone.utc)
+    return dt.strftime('%Y-%m-%dT%H:%M:%S.') + ('%03dZ' % (dt.microsecond // 1000))
+
+
+def new_id():
+    tail = ''.join(random.choice('abcdefghijklmnopqrstuvwxyz0123456789') for _ in range(8))
+    return format(time.time_ns(), 'x')[-8:] + tail
+
+
+def point_employees(data, point):
+    emps = [e for e in (data or {}).get('employees', []) if point in (e.get('points') or [])]
+    return sorted(emps, key=lambda e: e.get('name', ''))
+
+
+def find_employee(data, emp_id):
+    for e in (data or {}).get('employees', []):
+        if e.get('id') == emp_id:
+            return e
+    return None
+
+
+def shift_point_of(emp, shift):
+    pt = shift.get('point')
+    if pt:
+        return pt
+    pts = (emp or {}).get('points') or []
+    return pts[0] if len(pts) == 1 else ''
+
+
+def find_shift(data, emp_id, date_str, point):
+    emp = find_employee(data, emp_id)
+    for s in (data or {}).get('shifts', []):
+        if s.get('employeeId') == emp_id and s.get('date') == date_str and shift_point_of(emp, s) == point:
+            return s
+    return None
+
+
+def point_base_pay(data, point):
+    try:
+        return int((data or {}).get('payByPoint', {}).get(point))
+    except (TypeError, ValueError):
+        return POINT_INFO[point]['default_pay']
+
+
+def apply_shift(data, point, employee_id, date_str, start_hm, end_hm, updated_at):
+    """Вернуть копию данных с записанной (или обновлённой) сменой. Одна смена в день на пункте."""
+    data = copy.deepcopy(data or {})
+    emp = find_employee(data, employee_id)
+    if emp is None:
+        raise ValueError('Сотрудник не найден в данных на GitHub')
+    pts = emp.setdefault('points', [])
+    if point not in pts:
+        pts.append(point)
+    shifts = data.setdefault('shifts', [])
+    existing = find_shift(data, employee_id, date_str, point)
+    if existing is not None:
+        existing['start'] = start_hm
+        existing['end'] = end_hm
+        if not existing.get('basePay'):
+            existing['basePay'] = point_base_pay(data, point)
+        # basePay существующей смены не трогаем — как на сайте при правке времени
+    else:
+        shifts.append({
+            'id': new_id(),
+            'employeeId': employee_id,
+            'date': date_str,
+            'start': start_hm,
+            'end': end_hm,
+            'point': point,
+            'basePay': point_base_pay(data, point),
+        })
+    try:
+        data['version'] = max(int(data.get('version', 4)), 4)
+    except (TypeError, ValueError):
+        data['version'] = 4
+    data['updatedAt'] = updated_at
+    return data
+
+
+# ---------------------------------------------------------------------------
+# Файлы на этом компьютере
+# ---------------------------------------------------------------------------
+def load_json_file(path, default):
+    try:
+        with open(path, 'r', encoding='utf-8-sig') as f:
+            obj = json.load(f)
+        if isinstance(obj, dict):
+            return obj
+    except Exception:
+        pass
+    return copy.deepcopy(default)
+
+
+def save_json_file(path, obj):
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(obj, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
+def load_pending():
+    try:
+        with open(PENDING_FILE, 'r', encoding='utf-8-sig') as f:
+            obj = json.load(f)
+        if isinstance(obj, list):
+            return obj
+    except Exception:
+        pass
+    return []
+
+
+def save_pending(items):
+    save_json_file(PENDING_FILE, items)
+
+
+def log_error(text):
+    try:
+        os.makedirs(APP_DIR, exist_ok=True)
+        with open(LOG_FILE, 'a', encoding='utf-8') as f:
+            f.write('[%s] %s\n' % (datetime.now().isoformat(timespec='seconds'), text))
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------------------
+# GitHub (только стандартная библиотека)
+# ---------------------------------------------------------------------------
+class GitHubError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+def _http_request(method, url, headers=None, body_bytes=None, timeout=30):
+    req = urllib.request.Request(url, data=body_bytes, method=method)
+    for k, v in (headers or {}).items():
+        req.add_header(k, v)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.status, resp.read()
+
+
+class GitHubClient:
+    def __init__(self, owner, repo, branch, token):
+        self.owner = owner or DEFAULT_CONFIG['owner']
+        self.repo = repo or DEFAULT_CONFIG['repo']
+        self.branch = branch or 'main'
+        self.token = token or ''
+
+    def _request(self, method, path_with_query, payload=None):
+        url = 'https://api.github.com/repos/%s/%s/contents/%s' % (self.owner, self.repo, path_with_query)
+        headers = {'Accept': 'application/vnd.github+json', 'User-Agent': 'PVZ-Tray'}
+        body = None
+        if self.token:
+            headers['Authorization'] = 'Bearer ' + self.token
+        if payload is not None:
+            body = json.dumps(payload).encode('utf-8')
+            headers['Content-Type'] = 'application/json'
+        try:
+            status, raw = _http_request(method, url, headers, body)
+        except urllib.error.HTTPError as e:
+            detail = ''
+            try:
+                detail = e.read().decode('utf-8', 'replace')[:300]
+            except Exception:
+                pass
+            raise GitHubError(e.code, 'GitHub вернул ошибку %s %s' % (e.code, detail))
+        except urllib.error.URLError as e:
+            raise GitHubError(0, 'Нет связи с GitHub: %s' % e.reason)
+        return json.loads(raw.decode('utf-8'))
+
+    def get_data(self):
+        obj = self._request('GET', 'data.json?ref=' + urllib.parse.quote(self.branch))
+        content = base64.b64decode(obj.get('content', '')).decode('utf-8')
+        return json.loads(content), obj.get('sha', '')
+
+    def put_data(self, data, sha, message):
+        payload = {
+            'message': message,
+            'content': base64.b64encode(json.dumps(data, ensure_ascii=False, indent=1).encode('utf-8')).decode('ascii'),
+            'sha': sha,
+            'branch': self.branch,
+        }
+        return self._request('PUT', 'data.json', payload)
+
+    def save_shift(self, point, employee_id, date_str, start_hm, end_hm, message):
+        """Записать смену; при конфликте версий (409/422) перечитать и повторить."""
+        last_err = None
+        for attempt in range(3):
+            data, sha = self.get_data()
+            new_data = apply_shift(data, point, employee_id, date_str, start_hm, end_hm, now_iso_z())
+            try:
+                self.put_data(new_data, sha, message)
+                return new_data
+            except GitHubError as e:
+                last_err = e
+                if e.status in (409, 422) and attempt < 2:
+                    continue
+                raise
+        raise last_err
+
+
+def make_icon_image(point, size=64):
+    from PIL import Image, ImageDraw
+    info = POINT_INFO[point]
+    img = Image.new('RGBA', (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    pad = max(2, size // 16)
+    d.rounded_rectangle([pad, pad, size - pad, size - pad], radius=size // 5, fill=info['color'])
+    lw = max(2, size // 11)
+    if point == 'wb':
+        pts = [(size * 0.22, size * 0.32), (size * 0.36, size * 0.68), (size * 0.50, size * 0.44),
+               (size * 0.64, size * 0.68), (size * 0.78, size * 0.32)]
+        d.line(pts, fill='white', width=lw, joint='curve')
+    else:
+        m = size * 0.28
+        d.ellipse([m, m, size - m, size - m], outline='white', width=lw)
+    return img
+
+
+# ---------------------------------------------------------------------------
+# Приложение с окном и треем
+# ---------------------------------------------------------------------------
+class TrayApp:
+    def __init__(self, cfg, point):
+        self.cfg = cfg
+        self.point = point
+        self.info = POINT_INFO[point]
+        self.state = load_json_file(STATE_FILE, DEFAULT_STATE)
+        self.events = queue.Queue()
+        self.data = None
+        self.tray_icon = None
+        self.root = None
+        self.frames = {}
+        self.current_screen = 'emp'
+        self.current_employee_id = self.state.get('employeeId', '')
+        self._user_typed_time = False
+        self._confirm_done = False
+        self._hold_start_ts = None
+        self._hold_job = None
+        self._classify = 'ok'
+        self._busy = False
+        self._state_lock = threading.Lock()
+        self._pending_lock = threading.Lock()
+
+    # ----- конфиг/состояние -----
+    def gh_client(self):
+        return GitHubClient(self.cfg.get('owner'), self.cfg.get('repo'), self.cfg.get('branch'), self.cfg.get('token'))
+
+    def save_state(self):
+        with self._state_lock:
+            save_json_file(STATE_FILE, self.state)
+
+    def set_status(self, text):
+        if getattr(self, 'status_var', None) is not None:
+            self.status_var.set(text)
+
+    # ----- сеть в фоне -----
+    def refresh_data_async(self):
+        def worker():
+            try:
+                data, _sha = self.gh_client().get_data()
+                self.events.put(('data', data))
+            except Exception as e:
+                self.events.put(('data_err', str(e)))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def flush_pending(self):
+        with self._pending_lock:
+            items = load_pending()
+            if not items or not self.cfg.get('token'):
+                return 0
+            client = self.gh_client()
+            remaining = []
+            sent = 0
+            for it in items:
+                try:
+                    client.save_shift(it['point'], it['employeeId'], it['date'], it['start'], it['end'],
+                                      'Смена %s: %s %s–%s (трей-программа ПВЗ)' % (
+                                          POINT_INFO[it['point']]['short'], it['date'], it['start'], it['end']))
+                    sent += 1
+                except Exception:
+                    remaining.append(it)
+            save_pending(remaining)
+            return sent
+
+    def checker_loop(self):
+        tick = 0
+        while True:
+            time.sleep(CHECK_INTERVAL)
+            tick += 1
+            try:
+                now = datetime.now()
+                with self._state_lock:
+                    shown = self.state.get('lastShownDate', '')
+                if should_auto_show(now, shown):
+                    with self._state_lock:
+                        self.state['lastShownDate'] = today_str(now)
+                    self.save_state()
+                    # утреннее открытие — всегда сначала выбор сотрудника
+                    self.events.put(('show', 'emp'))
+            except Exception:
+                log_error('checker: %s' % sys.exc_info()[1])
+            if tick % 4 == 0:
+                try:
+                    sent = self.flush_pending()
+                    if sent:
+                        self.events.put(('pending_sent', sent))
+                except Exception:
+                    log_error('flush: %s' % sys.exc_info()[1])
+
+    def socket_loop(self):
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            srv.bind(('127.0.0.1', self.info['port']))
+            srv.listen(5)
+        except OSError:
+            return
+        while True:
+            try:
+                conn, _addr = srv.accept()
+                try:
+                    conn.recv(64)
+                except OSError:
+                    pass
+                conn.close()
+                self.events.put(('show', None))
+            except OSError:
+                return
+
+    def signal_existing(self):
+        try:
+            s = socket.create_connection(('127.0.0.1', self.info['port']), timeout=1)
+            s.sendall(b'SHOW')
+            s.close()
+            return True
+        except OSError:
+            return False
+
+    # ----- трей -----
+    def tray_loop(self):
+        try:
+            import pystray
+            from pystray import Menu, MenuItem
+
+            def current_name():
+                emp = find_employee(self.data, self.state.get('employeeId', '')) if self.data else None
+                return emp.get('name') if emp else 'не выбран'
+
+            menu = Menu(
+                MenuItem(lambda item: 'Сотрудник: %s' % current_name(), None, enabled=False),
+                Menu.SEPARATOR,
+                MenuItem('Открыть программу', lambda icon, item: self.events.put(('show', None)), default=True),
+                MenuItem('Сменить сотрудника', lambda icon, item: self.events.put(('show', 'emp'))),
+                MenuItem('Настройки GitHub…', lambda icon, item: self.events.put(('show', 'settings'))),
+                Menu.SEPARATOR,
+                MenuItem('Выход', lambda icon, item: self.events.put(('exit', None))),
+            )
+            icon = pystray.Icon('pvz_' + self.point, make_icon_image(self.point, 64),
+                                'ПВЗ %s — учёт рабочего времени' % self.info['short'], menu)
+            self.tray_icon = icon
+            icon.run()
+        except Exception:
+            log_error('tray: %r' % (sys.exc_info()[1],))
+
+    def tray_notify(self, message):
+        try:
+            if self.tray_icon is not None:
+                self.tray_icon.notify(message, 'ПВЗ %s' % self.info['short'])
+        except Exception:
+            pass
+
+    # ----- окно -----
+    def build_ui(self):
+        root = tk.Tk()
+        self.root = root
+        root.title('ПВЗ %s — рабочее время' % self.info['short'])
+        root.resizable(False, False)
+        root.protocol('WM_DELETE_WINDOW', self.hide_window)
+
+        main = ttk.Frame(root, padding=16)
+        main.pack(fill='both', expand=True)
+        self.status_var = tk.StringVar(value='')
+        status = ttk.Label(main, textvariable=self.status_var, wraplength=420, foreground='#475569')
+        status.pack(side='bottom', pady=(10, 0))
+
+        self.frames['emp'] = self.build_emp_frame(main)
+        self.frames['shift'] = self.build_shift_frame(main)
+        self.frames['settings'] = self.build_settings_frame(main)
+        self.show_frame('emp')
+        root.withdraw()
+        root.after(150, self.pump_events)
+
+    def center_window(self, w, h):
+        root = self.root
+        sw = root.winfo_screenwidth()
+        sh = root.winfo_screenheight()
+        x = max(0, (sw - w) // 2)
+        y = max(0, (sh - h) // 2)
+        root.geometry('%dx%d+%d+%d' % (w, h, x, y))
+
+    def show_frame(self, name):
+        self.current_screen = name
+        sizes = {'emp': (400, 440), 'shift': (440, 580), 'settings': (480, 600)}
+        for fname, fr in self.frames.items():
+            if fname == name:
+                fr.pack(fill='both', expand=True)
+            else:
+                fr.pack_forget()
+        w, h = sizes.get(name, (420, 480))
+        self.center_window(w, h)
+        if name == 'shift':
+            self.enter_shift_screen()
+        elif name == 'emp':
+            self.enter_emp_screen()
+
+    def hide_window(self):
+        if self.root is not None:
+            self.root.withdraw()
+
+    def show_window(self, screen=None):
+        if screen is None:
+            screen = 'shift' if self.current_employee_id and self.state.get('employeeId') else 'emp'
+            if screen == 'shift' and not self._employee_list_has(self.current_employee_id):
+                # сотрудник может отсутствовать в кэше до первой загрузки — решаем после загрузки данных
+                screen = 'emp' if self.data else 'shift'
+        self.root.deiconify()
+        self.root.lift()
+        try:
+            self.root.attributes('-topmost', True)
+            self.root.after(400, lambda: self.root.attributes('-topmost', False))
+        except Exception:
+            pass
+        self.show_frame(screen)
+        self.root.focus_force()
+        self.refresh_data_async()
+
+    def _employee_list_has(self, emp_id):
+        return self.data is not None and find_employee(self.data, emp_id) is not None
+
+    def pump_events(self):
+        try:
+            while True:
+                kind, payload = self.events.get_nowait()
+                if kind == 'show':
+                    self.show_window(payload)
+                elif kind == 'exit':
+                    self.shutdown()
+                    return
+                elif kind == 'data':
+                    self.on_data_loaded(payload)
+                elif kind == 'data_err':
+                    self.on_data_error(payload)
+                elif kind == 'saved_ok':
+                    self.on_saved_ok(payload)
+                elif kind == 'saved_err':
+                    self.on_saved_err(payload)
+                elif kind == 'pending_sent':
+                    self.set_status('Отправлены смены, которые ждали сеть: %d шт. Сайт уже их видит.' % payload)
+                    self.tray_notify('Смены отправлены на GitHub: %d шт.' % payload)
+                    self.refresh_data_async()
+                elif kind == 'test_ok':
+                    self.set_status('Соединение с GitHub работает, данные читаются ✓')
+                elif kind == 'test_err':
+                    self.set_status('Не удалось подключиться к GitHub: %s' % payload)
+        except queue.Empty:
+            pass
+        if self.root is not None:
+            try:
+                self.root.after(150, self.pump_events)
+            except Exception:
+                pass
+
+    def shutdown(self):
+        try:
+            if self.tray_icon is not None:
+                self.tray_icon.stop()
+        except Exception:
+            pass
+        if self.root is not None:
+            self.root.destroy()
+            self.root = None
+
+    # ----- экран выбора сотрудника -----
+    def build_emp_frame(self, parent):
+        fr = ttk.Frame(parent)
+        ttk.Label(fr, text='ПВЗ %s (%s)' % (self.info['short'], self.info['label']),
+                  font=('TkDefaultFont', 14, 'bold')).pack(anchor='w')
+        ttk.Label(fr, text='Сегодня: %s' % today_label(), foreground='#475569').pack(anchor='w', pady=(2, 10))
+        ttk.Label(fr, text='Кто работает на этом пункте? Выберите себя:').pack(anchor='w')
+
+        self.emp_list = tk.Listbox(fr, height=8, font=('TkDefaultFont', 12), activestyle='none', exportselection=False)
+        self.emp_list.pack(fill='both', expand=True, pady=8)
+        self.emp_list.bind('<Double-Button-1>', lambda e: self.emp_continue())
+        self.emp_list.bind('<<ListboxSelect>>', lambda e: self.emp_enable_button())
+
+        self.emp_hint = ttk.Label(fr, text='', wraplength=380, foreground='#b45309')
+        self.emp_hint.pack(anchor='w', pady=(0, 6))
+
+        self.emp_continue_btn = ttk.Button(fr, text='Это я — свернуть в трей', command=self.emp_continue, state='disabled')
+        self.emp_continue_btn.pack(fill='x', pady=2)
+        ttk.Label(fr, text='После выбора программа свернётся в трей. Чтобы указать время работы, '
+                           'откройте её из трея позже (двойной клик по значку у часов).',
+                  wraplength=380, foreground='#64748b').pack(anchor='w', pady=(6, 0))
+        row = ttk.Frame(fr)
+        row.pack(fill='x', pady=(10, 0))
+        ttk.Button(row, text='Обновить список', command=self.refresh_data_async).pack(side='left')
+        ttk.Button(row, text='Настройки GitHub…', command=lambda: self.show_frame('settings')).pack(side='right')
+        return fr
+
+    def enter_emp_screen(self):
+        self.update_emp_list()
+
+    def update_emp_list(self):
+        if not hasattr(self, 'emp_list'):
+            return
+        emps = point_employees(self.data, self.point) if self.data else []
+        self.emp_list.delete(0, 'end')
+        self.emp_ids = []
+        for e in emps:
+            self.emp_list.insert('end', e.get('name', ''))
+            self.emp_ids.append(e.get('id', ''))
+        remembered = self.state.get('employeeId', '')
+        if remembered in self.emp_ids:
+            idx = self.emp_ids.index(remembered)
+            self.emp_list.selection_set(idx)
+            self.emp_list.activate(idx)
+            self.emp_enable_button()
+        else:
+            self.emp_enable_button()
+        if self.data is None:
+            self.emp_hint.config(text='Загружаю список сотрудников с GitHub…')
+        elif not emps:
+            self.emp_hint.config(text='На этом пункте пока нет сотрудников. Добавьте сотрудника на сайте, здесь он появится сам.')
+        else:
+            self.emp_hint.config(text='')
+
+    def emp_enable_button(self):
+        try:
+            has = len(self.emp_list.curselection()) > 0
+        except Exception:
+            has = False
+        try:
+            self.emp_continue_btn.config(state='normal' if has else 'disabled')
+        except Exception:
+            pass
+
+    def emp_continue(self):
+        sel = self.emp_list.curselection()
+        if not sel:
+            return
+        emp_id = self.emp_ids[sel[0]]
+        self.current_employee_id = emp_id
+        with self._state_lock:
+            self.state['employeeId'] = emp_id
+        self.save_state()
+        emp = find_employee(self.data, emp_id) if self.data else None
+        name = emp.get('name', '') if emp else ''
+        self.hide_window()
+        self.tray_notify('Выбрано: %s. Откройте программу из трея, чтобы указать время.' % (name or 'сотрудник'))
+
+    # ----- экран ввода времени -----
+    def build_shift_frame(self, parent):
+        fr = ttk.Frame(parent)
+        head = ttk.Frame(fr)
+        head.pack(fill='x')
+        self.shift_emp_label = ttk.Label(head, text='', font=('TkDefaultFont', 14, 'bold'))
+        self.shift_emp_label.pack(side='left')
+        ttk.Button(head, text='Сменить сотрудника', command=lambda: self.show_frame('emp')).pack(side='right')
+
+        ttk.Label(fr, text='Дата: %s — берётся с этого компьютера автоматически' % today_label(),
+                  foreground='#475569').pack(anchor='w', pady=(6, 2))
+
+        self.existing_label = ttk.Label(fr, text='', wraplength=420, foreground='#b45309')
+        self.existing_label.pack(anchor='w', pady=(2, 0))
+
+        form = ttk.Frame(fr)
+        form.pack(anchor='w', pady=(10, 0))
+        ttk.Label(form, text='Начало работы').grid(row=0, column=0, sticky='w')
+        ttk.Label(form, text='Конец работы').grid(row=0, column=1, sticky='w', padx=(12, 0))
+        self.start_var = tk.StringVar(value='09:00')
+        self.end_var = tk.StringVar(value='21:00')
+        big = ('TkDefaultFont', 20, 'bold')
+        self.start_entry = ttk.Entry(form, textvariable=self.start_var, width=7, font=big, justify='center')
+        self.end_entry = ttk.Entry(form, textvariable=self.end_var, width=7, font=big, justify='center')
+        self.start_entry.grid(row=1, column=0, sticky='w', pady=(2, 0))
+        self.end_entry.grid(row=1, column=1, sticky='w', padx=(12, 0), pady=(2, 0))
+        ttk.Label(form, text='Формат: часы и минуты, например 09:00. '
+                             'Если конец раньше начала — смена считается через полночь.',
+                  wraplength=420, foreground='#64748b').grid(row=2, column=0, columnspan=2, sticky='w', pady=(4, 0))
+        for entry, var in ((self.start_entry, self.start_var), (self.end_entry, self.end_var)):
+            var.trace_add('write', lambda *a: self.on_time_edited())
+            entry.bind('<KeyRelease>', lambda e: setattr(self, '_user_typed_time', True))
+            entry.bind('<FocusOut>', lambda e, v=var: self.normalize_time_var(v))
+
+        self.preview_label = ttk.Label(fr, text='', font=('TkDefaultFont', 12), wraplength=420)
+        self.preview_label.pack(anchor='w', pady=(12, 0))
+
+        self.warning_label = tk.Label(fr, text='', wraplength=420, justify='left', font=('TkDefaultFont', 11, 'bold'),
+                                      padx=10, pady=8, anchor='w')
+        self.warning_label.pack(fill='x', pady=(10, 0))
+
+        self.hold_frame = ttk.Frame(fr)
+        self.hold_label = ttk.Label(self.hold_frame, text='Удерживайте кнопку 10 секунд, чтобы подтвердить короткую смену',
+                                    wraplength=420)
+        self.hold_label.pack(anchor='w', pady=(8, 2))
+        self.hold_bar = ttk.Progressbar(self.hold_frame, maximum=100, value=0, length=420)
+        self.hold_bar.pack(fill='x', pady=(0, 4))
+        self.hold_button = tk.Button(self.hold_frame, text='Подтверждаю: работал(а) именно столько',
+                                     font=('TkDefaultFont', 11, 'bold'), pady=6)
+        self.hold_button.pack(fill='x')
+        self.hold_button.bind('<ButtonPress-1>', self.on_hold_start)
+        self.hold_button.bind('<ButtonRelease-1>', self.on_hold_end)
+        self.hold_frame.pack(fill='x', pady=(2, 0))
+        self.hold_frame.pack_forget()
+
+        self.save_btn = ttk.Button(fr, text='Сохранить смену', command=self.on_save_click)
+        self.save_btn.pack(fill='x', pady=(14, 2))
+        self.warning_label.pack_forget()
+        return fr
+
+    def normalize_time_var(self, var):
+        mins = parse_hm(var.get())
+        if mins is not None:
+            var.set(fmt_hm(mins))
+
+    def on_time_edited(self):
+        self._confirm_done = False
+        self._hold_start_ts = None
+        if self._hold_job:
+            try:
+                self.root.after_cancel(self._hold_job)
+            except Exception:
+                pass
+            self._hold_job = None
+        if hasattr(self, 'hold_bar'):
+            self.hold_bar['value'] = 0
+            self.hold_label.config(text='Удерживайте кнопку 10 секунд, чтобы подтвердить короткую смену')
+        self.refresh_shift_state()
+
+    def enter_shift_screen(self):
+        emp = find_employee(self.data, self.current_employee_id) if self.data else None
+        name = emp.get('name', '') if emp else ''
+        self.shift_emp_label.config(text='%s · ПВЗ %s' % (name or 'Сотрудник', self.info['short']))
+        self._user_typed_time = False
+        self.prefill_times()
+        self.refresh_shift_state()
+
+    def prefill_times(self):
+        if self.data is None or not self.current_employee_id:
+            self.existing_label.config(text='')
+            return
+        sh = find_shift(self.data, self.current_employee_id, today_str(), self.point)
+        if sh:
+            self.start_var.set(sh.get('start', '09:00'))
+            self.end_var.set(sh.get('end', '21:00'))
+            self.existing_label.config(
+                text='На сегодня уже есть смена: %s–%s. Можно поправить время ниже и сохранить снова.' % (sh.get('start', ''), sh.get('end', '')))
+        else:
+            self.existing_label.config(text='')
+
+    def current_base_pay(self):
+        if self.data is not None and self.current_employee_id:
+            sh = find_shift(self.data, self.current_employee_id, today_str(), self.point)
+            if sh and sh.get('basePay'):
+                try:
+                    return int(sh['basePay'])
+                except (TypeError, ValueError):
+                    pass
+        return point_base_pay(self.data, self.point)
+
+    def refresh_shift_state(self):
+        if not hasattr(self, 'preview_label'):
+            return
+        s_min = parse_hm(self.start_var.get())
+        e_min = parse_hm(self.end_var.get())
+        if s_min is None or e_min is None:
+            self.preview_label.config(text='Укажите начало и конец работы в формате ЧЧ:ММ (например, 09:00 и 21:00).')
+            self.warning_label.pack_forget()
+            self.hold_frame.pack_forget()
+            self._classify = 'ok'
+            self.save_btn.config(state='disabled' if not self._busy else 'disabled')
+            return
+        minutes = shift_minutes(s_min, e_min)
+        cls = classify_duration(minutes)
+        self._classify = cls
+        pay = pay_preview(self.current_base_pay(), minutes)
+        self.preview_label.config(text='Длительность: %s · ≈ %s' % (fmt_duration(minutes), money(pay)))
+        if cls == 'block':
+            self.warning_label.config(
+                bg='#fee2e2', fg='#991b1b',
+                text=('⛔ Слишком короткая смена: %s — меньше одного часа. '
+                      'Продолжить нельзя. Похоже, время указано случайно — проверьте начало и конец работы.'
+                      % fmt_duration(minutes)))
+            self.warning_label.pack(fill='x', pady=(10, 0))
+            self.hold_frame.pack_forget()
+            self.save_btn.config(state='disabled')
+        elif cls == 'suspicious':
+            self.warning_label.config(
+                bg='#fef3c7', fg='#92400e',
+                text=('⚠️ Подозрительно мало времени: %s. Похоже на попытку обмануть программу. '
+                      'Если вы действительно работали так мало — удерживайте кнопку подтверждения 10 секунд ниже.'
+                      % fmt_duration(minutes)))
+            self.warning_label.pack(fill='x', pady=(10, 0))
+            self.hold_frame.pack(fill='x', pady=(2, 0))
+            self.save_btn.config(state='normal' if self._confirm_done and not self._busy else 'disabled')
+        else:
+            self.warning_label.pack_forget()
+            self.hold_frame.pack_forget()
+            self.save_btn.config(state='disabled' if self._busy else 'normal')
+
+    # ----- подтверждение удержанием 10 секунд -----
+    def on_hold_start(self, event=None):
+        if self._confirm_done or self._classify != 'suspicious':
+            return
+        self._hold_start_ts = time.monotonic()
+        self._hold_tick()
+
+    def _hold_tick(self):
+        if self._hold_start_ts is None:
+            return
+        elapsed = time.monotonic() - self._hold_start_ts
+        self.hold_bar['value'] = min(100, elapsed / CONFIRM_SECONDS * 100)
+        if elapsed >= CONFIRM_SECONDS:
+            self._confirm_done = True
+            self._hold_start_ts = None
+            self.hold_bar['value'] = 100
+            self.hold_label.config(text='✓ Подтверждено: короткая смена будет сохранена как есть.')
+            self.refresh_shift_state()
+            return
+        self.hold_label.config(text='Удерживайте… осталось %.1f с' % (CONFIRM_SECONDS - elapsed))
+        self._hold_job = self.root.after(100, self._hold_tick)
+
+    def on_hold_end(self, event=None):
+        if self._hold_job:
+            try:
+                self.root.after_cancel(self._hold_job)
+            except Exception:
+                pass
+            self._hold_job = None
+        if not self._confirm_done:
+            self._hold_start_ts = None
+            self.hold_bar['value'] = 0
+            self.hold_label.config(text='Удерживайте кнопку 10 секунд, чтобы подтвердить короткую смену')
+
+    # ----- сохранение -----
+    def on_save_click(self):
+        s_min = parse_hm(self.start_var.get())
+        e_min = parse_hm(self.end_var.get())
+        if s_min is None or e_min is None or not self.current_employee_id:
+            return
+        minutes = shift_minutes(s_min, e_min)
+        cls = classify_duration(minutes)
+        if cls == 'block':
+            self.refresh_shift_state()
+            return
+        if cls == 'suspicious' and not self._confirm_done:
+            self.refresh_shift_state()
+            return
+        start_hm, end_hm = fmt_hm(s_min), fmt_hm(e_min)
+        date_str = today_str()
+        emp_id = self.current_employee_id
+        emp = find_employee(self.data, emp_id) if self.data else None
+        name = emp.get('name', '') if emp else ''
+        self.normalize_time_var(self.start_var)
+        self.normalize_time_var(self.end_var)
+        self._busy = True
+        self.save_btn.config(state='disabled')
+        self.set_status('Отправляю смену на GitHub…')
+        token = self.cfg.get('token')
+
+        def worker():
+            if not token:
+                self.events.put(('saved_err', '__NOTOKEN__'))
+                return
+            message = 'Смена %s: %s %s %s–%s (трей-программа ПВЗ)' % (
+                self.info['short'], name, date_str, start_hm, end_hm)
+            try:
+                new_data = self.gh_client().save_shift(self.point, emp_id, date_str, start_hm, end_hm, message)
+                self.events.put(('saved_ok', (new_data, emp_id, date_str, start_hm, end_hm)))
+            except Exception as e:
+                self.events.put(('saved_err', (str(e), emp_id, date_str, start_hm, end_hm)))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def on_saved_ok(self, payload):
+        new_data, emp_id, date_str, start_hm, end_hm = payload
+        self.data = new_data
+        self._busy = False
+        try:
+            save_json_file(CACHE_FILE, new_data)
+        except Exception:
+            pass
+        with self._state_lock:
+            self.state['employeeId'] = emp_id
+        self.save_state()
+        self.set_status('Сохранено на GitHub ✓ Сайт уже видит смену: %s–%s.' % (start_hm, end_hm))
+        self.tray_notify('Смена сохранена и отправлена на GitHub ✓')
+        self.root.after(1200, self.hide_window)
+
+    def on_saved_err(self, payload):
+        self._busy = False
+        self.save_btn.config(state='normal')
+        if payload == '__NOTOKEN__':
+            self.set_status('Не указан токен GitHub. Откройте «Настройки GitHub…» (из этого окна или из трея) '
+                            'и вставьте токен — без него смены не отправятся на сайт.')
+            self.show_frame('settings')
+            return
+        _msg, emp_id, date_str, start_hm, end_hm = payload
+        with self._pending_lock:
+            items = [it for it in load_pending()
+                     if not (it.get('employeeId') == emp_id and it.get('date') == date_str and it.get('point') == self.point)]
+            items.append({'point': self.point, 'employeeId': emp_id, 'date': date_str,
+                          'start': start_hm, 'end': end_hm})
+            save_pending(items)
+        self.set_status('Нет связи с GitHub. Смена сохранена на этом компьютере и отправится автоматически, '
+                        'как только появится интернет.')
+        self.tray_notify('Смена сохранена на компьютере, отправится при появлении сети.')
+
+    # ----- данные с GitHub -----
+    def on_data_loaded(self, data):
+        self.data = data
+        try:
+            save_json_file(CACHE_FILE, data)
+        except Exception:
+            pass
+        self.update_emp_list()
+        if self.current_screen == 'shift':
+            emp = find_employee(data, self.current_employee_id) if self.current_employee_id else None
+            if emp:
+                self.shift_emp_label.config(text='%s · ПВЗ %s' % (emp.get('name', ''), self.info['short']))
+                if not self._user_typed_time:
+                    self.prefill_times()
+                self.refresh_shift_state()
+            elif self.current_employee_id and self.current_screen == 'shift' and self._user_typed_time is False:
+                pass
+
+    def on_data_error(self, msg):
+        if self.data is None:
+            cached = load_json_file(CACHE_FILE, None)
+            if cached:
+                self.data = cached
+                self.set_status('Список загружен с этого компьютера (GitHub сейчас недоступен).')
+            else:
+                self.set_status('Не удалось загрузить список с GitHub: %s' % msg)
+        self.update_emp_list()
+        if self.current_screen == 'shift':
+            self.refresh_shift_state()
+
+    # ----- экран настроек -----
+    def build_settings_frame(self, parent):
+        fr = ttk.Frame(parent)
+        ttk.Label(fr, text='Настройки GitHub', font=('TkDefaultFont', 14, 'bold')).pack(anchor='w')
+        ttk.Label(fr, text='Пункт этого компьютера: %s (%s)' % (self.info['short'], self.info['label']),
+                  foreground='#475569').pack(anchor='w', pady=(2, 10))
+        fields = [
+            ('owner', 'Владелец репозитория', 62),
+            ('repo', 'Репозиторий', 48),
+            ('branch', 'Ветка', 20),
+            ('token', 'Токен GitHub', 92),
+        ]
+        self.cfg_vars = {}
+        for key, label, _hint in fields:
+            ttk.Label(fr, text=label).pack(anchor='w', pady=(6, 0))
+            var = tk.StringVar(value=str(self.cfg.get(key, '')))
+            self.cfg_vars[key] = var
+            entry = ttk.Entry(fr, textvariable=var, show='*' if key == 'token' else '')
+            entry.pack(fill='x')
+        ttk.Label(fr, text='Токен нужен, чтобы программа сама записывала смены в data.json на GitHub. '
+                           'Он хранится только на этом компьютере. Получить токен: на сайте нажмите '
+                           '«Настройки» → «Подключить GitHub» и следуйте инструкции (тип — «Contents: чтение '
+                           'и запись», только для репозитория salary-calculation).',
+                  wraplength=440, foreground='#64748b').pack(anchor='w', pady=(10, 0))
+        row = ttk.Frame(fr)
+        row.pack(fill='x', pady=(14, 0))
+        ttk.Button(row, text='Проверить соединение', command=self.on_test_connection).pack(side='left')
+        ttk.Button(row, text='Сохранить настройки', command=self.on_save_settings).pack(side='right')
+        ttk.Button(fr, text='Назад', command=lambda: self.show_frame(
+            'shift' if self.current_employee_id else 'emp')).pack(anchor='w', pady=(10, 0))
+        return fr
+
+    def on_save_settings(self):
+        for key, var in self.cfg_vars.items():
+            self.cfg[key] = var.get().strip()
+        self.cfg['point'] = self.point
+        try:
+            save_json_file(CONFIG_FILE, self.cfg)
+        except Exception as e:
+            self.set_status('Не удалось сохранить настройки: %s' % e)
+            return
+        if not self.cfg.get('token'):
+            self.set_status('Настройки сохранены, но токен пустой: смены не будут отправляться на GitHub, пока не укажете токен.')
+        else:
+            self.set_status('Настройки GitHub сохранены ✓')
+        self.refresh_data_async()
+        threading.Thread(target=lambda: self.flush_pending(), daemon=True).start()
+
+    def on_test_connection(self):
+        for key, var in self.cfg_vars.items():
+            self.cfg[key] = var.get().strip()
+        self.cfg['point'] = self.point
+
+        def worker():
+            try:
+                data, _sha = self.gh_client().get_data()
+                self.events.put(('data', data))
+                self.events.put(('test_ok', None))
+            except Exception as e:
+                self.events.put(('test_err', str(e)))
+
+        self.set_status('Проверяю соединение с GitHub…')
+        threading.Thread(target=worker, daemon=True).start()
+
+    # ----- запуск -----
+    def run(self):
+        if tk is None:
+            log_error('tkinter недоступен в этой сборке Python')
+            return 1
+        if self.signal_existing():
+            return 0
+        threading.Thread(target=self.socket_loop, daemon=True).start()
+        threading.Thread(target=self.checker_loop, daemon=True).start()
+        threading.Thread(target=self.tray_loop, daemon=True).start()
+        self.build_ui()
+        cached = load_json_file(CACHE_FILE, None)
+        if cached:
+            self.data = cached
+            self.update_emp_list()
+        self.refresh_data_async()
+        threading.Thread(target=lambda: (time.sleep(5), self.flush_pending()), daemon=True).start()
+
+        now = datetime.now()
+        with self._state_lock:
+            shown = self.state.get('lastShownDate', '')
+        if should_auto_show(now, shown):
+            with self._state_lock:
+                self.state['lastShownDate'] = today_str(now)
+            self.save_state()
+            self.show_window('emp')
+        self.root.mainloop()
+        return 0
+
+
+def resolve_point(argv, cfg):
+    if POINT in POINT_INFO:
+        return POINT
+    for i, a in enumerate(argv):
+        if a == '--point' and i + 1 < len(argv) and argv[i + 1] in POINT_INFO:
+            return argv[i + 1]
+        if a.startswith('--point='):
+            v = a.split('=', 1)[1]
+            if v in POINT_INFO:
+                return v
+    if cfg.get('point') in POINT_INFO:
+        return cfg['point']
+    return 'wb'
+
+
+def main():
+    os.makedirs(APP_DIR, exist_ok=True)
+    cfg = load_json_file(CONFIG_FILE, DEFAULT_CONFIG)
+    for k, v in DEFAULT_CONFIG.items():
+        cfg.setdefault(k, v)
+    point = resolve_point(sys.argv[1:], cfg)
+    cfg['point'] = point
+    try:
+        return TrayApp(cfg, point).run()
+    except Exception:
+        log_error('main:\n%s' % __import__('traceback').format_exc())
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())
