@@ -136,8 +136,8 @@
       "basePay": 1500
     },
     {
-      "id": "mybr1d0bpge5wd",
-      "employeeId": "my9pivlnwoiu5w",
+      "id": "mybr23m7zfuaoo",
+      "employeeId": "my9per261lt8us",
       "date": "2027-01-01",
       "start": "09:00",
       "end": "21:00",
@@ -145,5 +145,5 @@
       "basePay": 2000
     }
   ],
-  "updatedAt": "2026-12-31T15:59:10.619Z"
+  "updatedAt": "2026-12-31T15:59:45.103Z"
 }
