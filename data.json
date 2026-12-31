@@ -1,140 +1,149 @@
 {
-  "version": 4,
-  "owner": "Юлия",
-  "payByPoint": {
-    "wb": 2000,
-    "ozon": 1500
+ "version": 4,
+ "owner": "Юлия",
+ "payByPoint": {
+  "wb": 2000,
+  "ozon": 1500
+ },
+ "employees": [
+  {
+   "id": "e1",
+   "name": "Алина",
+   "points": [
+    "wb"
+   ]
   },
-  "employees": [
-    {
-      "id": "e1",
-      "name": "Алина",
-      "points": [
-        "wb"
-      ]
-    },
-    {
-      "id": "e4",
-      "name": "Анна Г.",
-      "points": [
-        "ozon"
-      ]
-    },
-    {
-      "id": "my9per261lt8us",
-      "name": "Яна",
-      "points": [
-        "wb",
-        "ozon"
-      ]
-    },
-    {
-      "id": "my9pivlnwoiu5w",
-      "name": "Юлия",
-      "points": [
-        "wb",
-        "ozon"
-      ]
-    },
-    {
-      "id": "my9qzh4gu0h1z8",
-      "name": "Алиса",
-      "points": [
-        "ozon"
-      ]
-    }
-  ],
-  "shifts": [
-    {
-      "id": "my9pjxdz6cmyf2",
-      "employeeId": "my9per261lt8us",
-      "date": "2026-12-01",
-      "start": "17:30",
-      "end": "21:00",
-      "point": "wb",
-      "basePay": 2000
-    },
-    {
-      "id": "my9pyoe2eexax3",
-      "employeeId": "my9pivlnwoiu5w",
-      "date": "2026-12-01",
-      "start": "09:00",
-      "end": "17:30",
-      "point": "wb",
-      "basePay": 2000
-    },
-    {
-      "id": "my9qz1nkjfx5q6",
-      "employeeId": "e1",
-      "date": "2026-12-02",
-      "start": "09:00",
-      "end": "21:00",
-      "point": "wb",
-      "basePay": 2000
-    },
-    {
-      "id": "my9qzsawipgj51",
-      "employeeId": "my9qzh4gu0h1z8",
-      "date": "2026-12-02",
-      "start": "09:00",
-      "end": "21:00",
-      "point": "ozon",
-      "basePay": 1500
-    },
-    {
-      "id": "my9qzws0lhaed5",
-      "employeeId": "e1",
-      "date": "2026-12-03",
-      "start": "09:00",
-      "end": "21:00",
-      "point": "wb",
-      "basePay": 2000
-    },
-    {
-      "id": "my9qzz2gpd3zjl",
-      "employeeId": "my9qzh4gu0h1z8",
-      "date": "2026-12-03",
-      "start": "09:00",
-      "end": "21:00",
-      "point": "ozon",
-      "basePay": 1500
-    },
-    {
-      "id": "my9r0450zrvv0t",
-      "employeeId": "my9per261lt8us",
-      "date": "2026-12-04",
-      "start": "09:00",
-      "end": "21:00",
-      "point": "wb",
-      "basePay": 2000
-    },
-    {
-      "id": "my9r086w5ux2ag",
-      "employeeId": "e4",
-      "date": "2026-12-04",
-      "start": "09:00",
-      "end": "21:00",
-      "point": "ozon",
-      "basePay": 1500
-    },
-    {
-      "id": "my9r0czcl8941i",
-      "employeeId": "my9per261lt8us",
-      "date": "2026-12-05",
-      "start": "09:00",
-      "end": "21:00",
-      "point": "wb",
-      "basePay": 2000
-    },
-    {
-      "id": "my9r0fnsi3m5ow",
-      "employeeId": "e4",
-      "date": "2026-12-05",
-      "start": "09:00",
-      "end": "21:00",
-      "point": "ozon",
-      "basePay": 1500
-    }
-  ],
-  "updatedAt": "2026-12-31T15:11:00.497Z"
+  {
+   "id": "e4",
+   "name": "Анна Г.",
+   "points": [
+    "ozon"
+   ]
+  },
+  {
+   "id": "my9per261lt8us",
+   "name": "Яна",
+   "points": [
+    "wb",
+    "ozon"
+   ]
+  },
+  {
+   "id": "my9pivlnwoiu5w",
+   "name": "Юлия",
+   "points": [
+    "wb",
+    "ozon"
+   ]
+  },
+  {
+   "id": "my9qzh4gu0h1z8",
+   "name": "Алиса",
+   "points": [
+    "ozon"
+   ]
+  }
+ ],
+ "shifts": [
+  {
+   "id": "my9pjxdz6cmyf2",
+   "employeeId": "my9per261lt8us",
+   "date": "2026-12-01",
+   "start": "17:30",
+   "end": "21:00",
+   "point": "wb",
+   "basePay": 2000
+  },
+  {
+   "id": "my9pyoe2eexax3",
+   "employeeId": "my9pivlnwoiu5w",
+   "date": "2026-12-01",
+   "start": "09:00",
+   "end": "17:30",
+   "point": "wb",
+   "basePay": 2000
+  },
+  {
+   "id": "my9qz1nkjfx5q6",
+   "employeeId": "e1",
+   "date": "2026-12-02",
+   "start": "09:00",
+   "end": "21:00",
+   "point": "wb",
+   "basePay": 2000
+  },
+  {
+   "id": "my9qzsawipgj51",
+   "employeeId": "my9qzh4gu0h1z8",
+   "date": "2026-12-02",
+   "start": "09:00",
+   "end": "21:00",
+   "point": "ozon",
+   "basePay": 1500
+  },
+  {
+   "id": "my9qzws0lhaed5",
+   "employeeId": "e1",
+   "date": "2026-12-03",
+   "start": "09:00",
+   "end": "21:00",
+   "point": "wb",
+   "basePay": 2000
+  },
+  {
+   "id": "my9qzz2gpd3zjl",
+   "employeeId": "my9qzh4gu0h1z8",
+   "date": "2026-12-03",
+   "start": "09:00",
+   "end": "21:00",
+   "point": "ozon",
+   "basePay": 1500
+  },
+  {
+   "id": "my9r0450zrvv0t",
+   "employeeId": "my9per261lt8us",
+   "date": "2026-12-04",
+   "start": "09:00",
+   "end": "21:00",
+   "point": "wb",
+   "basePay": 2000
+  },
+  {
+   "id": "my9r086w5ux2ag",
+   "employeeId": "e4",
+   "date": "2026-12-04",
+   "start": "09:00",
+   "end": "21:00",
+   "point": "ozon",
+   "basePay": 1500
+  },
+  {
+   "id": "my9r0czcl8941i",
+   "employeeId": "my9per261lt8us",
+   "date": "2026-12-05",
+   "start": "09:00",
+   "end": "21:00",
+   "point": "wb",
+   "basePay": 2000
+  },
+  {
+   "id": "my9r0fnsi3m5ow",
+   "employeeId": "e4",
+   "date": "2026-12-05",
+   "start": "09:00",
+   "end": "21:00",
+   "point": "ozon",
+   "basePay": 1500
+  },
+  {
+   "id": "5b362ac01yf1zni2",
+   "employeeId": "e4",
+   "date": "2027-01-01",
+   "start": "09:00",
+   "end": "21:00",
+   "point": "ozon",
+   "basePay": 1500
+  }
+ ],
+ "updatedAt": "2026-12-31T15:16:44.855Z"
 }
