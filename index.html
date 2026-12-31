@@ -29,9 +29,14 @@ h1,.h1{margin:0;font-size:clamp(26px,5vw,38px);font-weight:800;line-height:1.15}
 .icon-btn:hover{background:rgba(255,255,255,.28)}
 .name-input{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:12px;padding:2px 12px;width:min(260px,70vw);outline:2px solid rgba(255,255,255,.45)}
 .chips{margin-top:24px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-.chip{background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(6px);border-radius:16px;padding:10px 16px;font-size:15px}
+.chip{background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(6px);border-radius:999px;padding:10px 16px;font-size:15px}
 .chip.btn-chip{color:#fff;font-weight:600;transition:.15s}
+.chip-check{vertical-align:-3px;margin-right:7px;flex:none}
 .chip.btn-chip:hover{background:rgba(255,255,255,.25)}
+.chip.theme-switch{position:relative;width:66px;height:36px;padding:0;border-radius:999px;flex:none}
+.chip.theme-switch .knob{position:absolute;top:3px;left:3px;width:28px;height:28px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1;transition:transform .25s ease,background-color .25s ease;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+body.dark .chip.theme-switch .knob{transform:translateX(32px);background:#fde68a}
+body,.card,.panel,.modal,.banner,.grid-table th,.grid-table td,.inp,.btn{transition:background-color .25s ease,color .25s ease,border-color .25s ease}
 .chip.warn{background:#fef3c7;border-color:#fcd34d;color:#78350f}
 .chip.err{background:#ffe4e6;border-color:#fda4af;color:#9f1239}
 .selectbox{position:relative;margin-left:auto}
@@ -48,6 +53,65 @@ main.wrap{margin-top:-32px;padding-bottom:60px}
 .card small{display:block;color:#64748b;font-size:14px}
 .card b{display:block;margin-top:4px;font-size:28px;font-weight:800}
 .card b.green{color:#047857}
+.card .emp-sum{display:flex;justify-content:space-between;align-items:baseline;gap:16px;font-size:13px;line-height:1.55;color:#334155;border-bottom:1px solid #ccd6e2;padding:5px 0}
+.card .emp-sum:first-of-type{margin-top:6px}
+.card .emp-sum:last-child{border-bottom:none;padding-bottom:0}
+.card .emp-sum b{display:inline;margin-top:0;font-size:13px;font-weight:700;white-space:nowrap}
+.pin-row{display:flex;gap:10px;justify-content:center;margin:18px 0 8px}
+.pin-in{width:52px;height:60px;text-align:center;font-size:26px;font-weight:700;border:1px solid #cbd5e1;border-radius:14px;background:#fff;color:#0f172a;outline:none;font-family:inherit}
+.pin-in:focus{border-color:#047857;box-shadow:0 0 0 3px rgba(4,120,87,.18)}
+/* ---------- Тёмная тема ---------- */
+body.dark{background:#0b1220;color:#e2e8f0}
+body.dark .card,body.dark .panel,body.dark .modal{background:#111a2b;border-color:#1e293b;color:#e2e8f0}
+body.dark .card small{color:#94a3b8}
+body.dark .card .emp-sum{color:#cbd5e1;border-bottom-color:#263449}
+body.dark .note,body.dark .hint,body.dark .grid-table .emp-rate{color:#94a3b8}
+body.dark .grid-table th,body.dark .grid-table td{border-color:#1e293b;color:#cbd5e1}
+body.dark .grid-table thead th{background:#0f172a;color:#cbd5e1}
+body.dark .grid-table .sticky-col{background:#111a2b}
+body.dark .grid-table thead th.sticky-col{background:#0f172a}
+body.dark .group-row td{background:#052e22!important;color:#a7f3d0}
+body.dark .group-row .grp-sub{color:#94a3b8}
+body.dark .grid-table td.day-cell.today{background:rgba(6,78,59,.35)}
+body.dark .grid-table td.day-cell.weekend{background:rgba(127,29,29,.25)}
+body.dark .grid-table td.day-cell.today.weekend{background:rgba(6,78,59,.45)}
+body.dark .day-filled{background:#052e22;border-color:#065f46;color:#d1fae5}
+body.dark .day-filled b{color:#6ee7b7}
+body.dark .day-add{background:#1e293b;color:#94a3b8}
+body.dark .month{background:#1e293b}
+body.dark .month button:hover{background:#334155}
+body.dark .btn.outline{background:#111a2b;color:#6ee7b7}
+body.dark .btn.danger-outline{background:#111a2b}
+body.dark .btn.gray{background:#1e293b;color:#e2e8f0}
+body.dark .btn.gray:hover{background:#334155}
+body.dark .inp{background:#0f172a;border-color:#334155;color:#e2e8f0}
+body.dark .check{background:#0f172a;border-color:#334155;color:#e2e8f0}
+body.dark .mini-btn{background:#1e293b;box-shadow:inset 0 0 0 1px #334155;color:#e2e8f0}
+body.dark .day-list li{background:#0f172a;border-color:#334155;color:#e2e8f0}
+body.dark .pin-in{background:#0f172a;border-color:#334155;color:#e2e8f0}
+body.dark .banner.warn{background:#451a03;border-color:#92400e;color:#fde68a}
+body.dark .banner.err{background:#4c0519;border-color:#881337;color:#fecdd3}
+body.dark tfoot td{background:#0f172a;border-top-color:#334155}
+body.dark tbody tr.row{border-top-color:#1e293b}
+body.dark tbody tr.row:hover{background:rgba(6,78,59,.35)}
+body.dark .panel-head{border-bottom-color:#1e293b}
+body.dark .note{border-top-color:#1e293b}
+body.dark .details td{background:#0f172a}
+body.dark .shifts li{background:#111a2b;border-color:#334155}
+body.dark .rate-input{background:#0f172a;border-color:#334155;color:#e2e8f0}
+body.dark .btn.amber{background:#451a03;color:#fcd34d}
+body.dark{color-scheme:dark}
+.grid-scroll{scrollbar-width:thin;scrollbar-color:#cbd5e1 transparent}
+body.dark .grid-scroll{scrollbar-color:#475569 transparent}
+.grid-scroll::-webkit-scrollbar{height:10px;width:10px}
+.grid-scroll::-webkit-scrollbar-track{background:transparent}
+.grid-scroll::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:999px}
+body.dark .grid-scroll::-webkit-scrollbar-thumb{background:#475569}
+body.dark .selectbox select{background:#111a2b;color:#e2e8f0;border-color:#334155}
+body.dark .badge.wb{background:#341243!important;color:#dfa8ee!important}
+body.dark .badge.wb i{background:#c084fc!important}
+body.dark .badge.ozon{background:#16294d!important;color:#8fb8e8!important}
+body.dark .badge.ozon i{background:#7aa7e8!important}
 .banner{margin-bottom:16px;border-radius:16px;padding:14px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:14px}
 .banner.warn{background:#fffbeb;border:1px solid #fcd34d;color:#78350f}
 .banner.err{background:#fff1f2;border:1px solid #fda4af;color:#9f1239}
@@ -57,7 +121,7 @@ main.wrap{margin-top:-32px;padding-bottom:60px}
 .panel-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:16px 24px;border-bottom:1px solid #f1f5f9}
 .panel-head h2{margin:0;font-size:18px}
 .month{display:flex;align-items:center;gap:4px;background:#f1f5f9;border-radius:999px;padding:4px}
-.month button{width:36px;height:36px;border-radius:50%;font-size:18px}
+.month button{display:inline-flex;align-items:center;justify-content:center;padding:0;width:36px;height:36px;border-radius:50%;font-size:18px;line-height:1;vertical-align:middle}
 .month button:hover{background:#fff}
 .month span{min-width:140px;text-align:center;font-size:14px;font-weight:600}
 .scroll{overflow-x:auto}
@@ -103,6 +167,8 @@ tfoot td{border-top:2px solid #e2e8f0;background:#f8fafc;font-weight:700}
 .btn.danger-outline:hover{background:#fff1f2}
 .btn.danger{background:#e11d48;color:#fff}.btn.danger:hover{background:#be123c}
 .btn.gray{background:#f1f5f9}.btn.gray:hover{background:#e2e8f0}
+.btn.amber{background:#fffbeb;box-shadow:inset 0 0 0 2px #f59e0b;color:#92400e}
+.btn.amber:hover{background:#fef3c7}
 .btn:disabled{opacity:.4;cursor:not-allowed}
 /* ---------- Сетка: сотрудники × дни ---------- */
 .grid-scroll{overflow-x:auto;max-width:100%}
@@ -127,7 +193,8 @@ tfoot td{border-top:2px solid #e2e8f0;background:#f8fafc;font-weight:700}
 .check input{width:20px;height:20px;accent-color:#047857}
 .grid-table .emp-rate .rate-input{width:64px;padding:4px 6px;font-size:13px}
 .inp:disabled{opacity:.55;background:#f8fafc;color:#94a3b8}
-.day-add{width:34px;height:34px;border-radius:50%;background:#f1f5f9;color:#94a3b8;font-size:20px;line-height:1;transition:.15s}
+.day-add{position:relative;display:inline-flex;align-items:center;justify-content:center;padding:0;width:34px;height:34px;border-radius:50%;background:#f1f5f9;color:#94a3b8;font-size:20px;line-height:1;transition:.15s}
+.day-add .plus{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);line-height:1;pointer-events:none}
 .day-add:hover{background:#047857;color:#fff;transform:scale(1.08)}
 .day-filled{position:relative;width:100%;min-width:52px;border-radius:10px;background:#ecfdf5;border:1px solid #a7f3d0;padding:6px 4px;font-size:12px;line-height:1.3;color:#064e3b;transition:.15s}
 .day-filled:hover{background:#d1fae5;border-color:#047857}
@@ -148,6 +215,8 @@ tfoot td{border-top:2px solid #e2e8f0;background:#f8fafc;font-weight:700}
 .shift-times{display:inline-flex;align-items:center;gap:4px}
 .shift-times input{width:96px;border:1px solid #cbd5e1;border-radius:8px;padding:6px 8px;font-size:14px;background:#fff;color:inherit}
 .group-row .point-pay{display:inline-flex;align-items:center;gap:6px;margin-left:12px;font-weight:600;color:#047857}
+.group-row td.sticky-col{white-space:nowrap}
+.group-row td.sticky-col .point-pay{display:flex;margin-left:0;margin-top:4px}
 .point-pay-input{width:92px;border:1px solid #047857;border-radius:8px;padding:4px 8px;font-size:14px;font-weight:700;color:#064e3b;background:#fff;outline:none}
 .overlay.confirm-overlay{z-index:80}
 .confirm-text{font-size:15px;line-height:1.5;color:#334155;margin:0 0 16px}
@@ -194,6 +263,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       <div class="chip cap" id="date"></div>
       <div class="chip num" id="clock" style="font-weight:600"></div>
       <span id="sync-slot"></span>
+      <button class="chip theme-switch" id="themeBtn" data-act="theme" type="button" aria-label="Переключить тему" title="Тёмная тема"><span class="knob">🌙</span></button>
       <div class="selectbox">
         <select id="filter" aria-label="Выбор пункта">
           <option value="all">Все пункты</option>
@@ -226,6 +296,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
   var DATA_VERSION = 4;
   var LS_DATA = 'pvz-data-v2';
   var LS_CFG = 'pvz-github-cfg';
+  var LS_PIN = 'pvz-pin-hash';
   var POINTS = {
     wb:   { label: 'Wildberries', short: 'WB' },
     ozon: { label: 'Ozon',        short: 'OZON' }
@@ -692,7 +763,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       case 'loading': chip = '<span class="chip">⏳ Загрузка…</span>'; break;
       case 'pending':
       case 'saving':  chip = '<button class="chip btn-chip" data-act="settings">⏳ Сохранение…</button>'; break;
-      case 'saved':   chip = '<button class="chip btn-chip" data-act="settings" title="Данные записаны в data.json в репозитории">✅ Сохранено в репозитории</button>'; break;
+      case 'saved':   chip = '<button class="chip btn-chip" data-act="settings" title="Соединение установлено"><svg class="chip-check" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 12.5 L9.5 18 L20 6" fill="none" stroke="#a8b6c6" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Соединение установлено</button>'; break;
       case 'error':
         chip = '<button class="chip btn-chip err" data-act="settings">⚠ Не сохранилось</button>';
         banner = '<div class="banner err"><span>⚠ Не удалось сохранить в репозиторий: ' + esc(sync.msg) + ' Данные пока сохранены на этом устройстве, сайт попробует ещё раз.</span><button class="btn primary" data-act="settings">Настройки</button></div>';
@@ -780,7 +851,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       } else {
         payHtml = '<span class="point-pay"><span>За 12 ч: ' + money(pointBasePay(g.key)) + '</span><button class="mini-btn" data-act="edit-point-pay" data-point="' + g.key + '" title="Изменить сумму за 12 часов (' + esc(POINTS[g.key].label) + ')">✎</button></span>';
       }
-      body += '<tr class="group-row"><td colspan="' + colspan + '">' + esc(g.title) + '<span class="grp-sub">' + group.length + ' сотр.</span>' + payHtml + '</td></tr>';
+      body += '<tr class="group-row"><td class="sticky-col">' + esc(g.title) + '<span class="grp-sub">' + group.length + ' сотр.</span>' + payHtml + '</td>' + '<td></td>'.repeat(Math.max(0, colspan - 1)) + '</tr>';
       group.forEach(function (r) {
         var e = r.e;
         // карта: дата -> смены этого сотрудника
@@ -798,7 +869,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
           var cellCls = 'day-cell' + (iso2 === today ? ' today' : '') + (isWeekendISO(iso2) ? ' weekend' : '');
           var dayShifts = byDate[iso2] || [];
           if (!dayShifts.length) {
-            body += '<td class="' + cellCls + '"><button class="day-add" data-act="open-day" data-id="' + esc(e.id) + '" data-point="' + r.point + '" data-date="' + iso2 + '" title="Добавить смену (' + esc(POINTS[r.point].label) + '): ' + esc(dayTitle(iso2)) + '">+</button></td>';
+            body += '<td class="' + cellCls + '"><button class="day-add" data-act="open-day" data-id="' + esc(e.id) + '" data-point="' + r.point + '" data-date="' + iso2 + '" title="Добавить смену (' + esc(POINTS[r.point].label) + '): ' + esc(dayTitle(iso2)) + '"><span class="plus">+</span></button></td>';
           } else {
             var mins = dayShifts.reduce(function (sum, s) { return sum + shiftMinutes(s.start, s.end); }, 0);
             var sumPay = dayShifts.reduce(function (sum, s) { return sum + shiftPayAmount(e, s); }, 0);
@@ -818,15 +889,13 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
 
     var empTotals = {};
     rows.forEach(function (r) { empTotals[r.e.id] = (empTotals[r.e.id] || 0) + r.salary; });
-    var empCards = data.employees.map(function (e) {
-      return '<div class="card"><small>' + esc(e.name) + '</small><b class="green num">' + money(empTotals[e.id] || 0) + '</b></div>';
-    }).join('');
+    var empLines = data.employees.map(function (e) {
+      return '<div class="emp-sum"><span>' + esc(e.name) + '</span><b class="green num">' + money(empTotals[e.id] || 0) + '</b></div>';
+    }).join('') || '<div class="emp-sum"><span>—</span></div>';
     var noEmp = data.employees.length === 0 ? ' disabled' : '';
     $('#main').innerHTML =
       '<div class="cards">' +
-        empCards +
-        '<div class="card"><small>Отработано</small><b>' + (totalMin ? fmtDur(totalMin) : '—') + '</b></div>' +
-        '<div class="card"><small>Смен записано</small><b>' + totalShifts + '</b></div>' +
+        '<div class="card" style="grid-column:1/-1"><small>К выплате за месяц</small>' + empLines + '</div>' +
       '</div>' +
       '<section class="panel">' +
         '<div class="panel-head"><h2>Зарплата сотрудников</h2>' +
@@ -837,7 +906,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       '<div class="actions-row">' +
         '<button class="btn outline" data-act="add-emp">Добавить сотрудника</button>' +
         '<button class="btn danger-outline" data-act="del-emp"' + noEmp + '>Удалить сотрудника</button>' +
-        '<button class="btn primary b-add" data-act="add-shift"' + noEmp + '>＋ Добавить з/п</button>' +
+        '<button class="btn amber" data-act="edit-emp"' + noEmp + '>Изменить сотрудника</button>' +
       '</div>';
     renderSync();
   }
@@ -980,6 +1049,50 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       data.employees = data.employees.filter(function (e) { return e.id !== emp.id; });
       data.shifts = data.shifts.filter(function (s) { return s.employeeId !== emp.id; });
       if (view.expanded === emp.id) view.expanded = null;
+      closeModal(); commit();
+    });
+  }
+
+  function dlgEditEmployee() {
+    var opts = data.employees.map(function (e) {
+      return '<option value="' + esc(e.id) + '">' + esc(e.name) + ' — ' + esc(pointsLabel(e)) + '</option>';
+    }).join('');
+    var el = openModal('Изменить сотрудника',
+      '<form id="f">' +
+      '<label class="field"><span>Выберите сотрудника</span><select id="sel" class="inp">' + opts + '</select></label>' +
+      '<fieldset class="field" style="border:0;padding:0;margin:16px 0"><span style="display:block;font-size:14px;font-weight:500;color:#475569;margin-bottom:6px">Пункты (можно сразу оба)</span>' +
+      '<label class="check point-wb"><input type="checkbox" name="p-wb"> Wildberries (WB)</label>' +
+      '<label class="check point-ozon"><input type="checkbox" name="p-ozon"> Ozon</label></fieldset>' +
+      '<label class="field"><span>Имя сотрудника</span><input name="ename" class="inp" autocomplete="off" required></label>' +
+      '<div id="err" class="errmsg"></div>' +
+      '<div class="actions"><button class="btn gray" type="button" id="cancel">Отмена</button><button class="btn primary" type="submit">Сохранить</button></div></form>');
+    var f = $('#f', el), sel = $('#sel', el);
+    function cur() { return data.employees.filter(function (e) { return e.id === sel.value; })[0]; }
+    function fill() {
+      var emp = cur();
+      if (!emp) return;
+      f.elements.ename.value = emp.name;
+      f.elements['p-wb'].checked = hasPoint(emp, 'wb');
+      f.elements['p-ozon'].checked = hasPoint(emp, 'ozon');
+      $('#err', el).textContent = '';
+    }
+    sel.addEventListener('change', fill);
+    $('#cancel', el).addEventListener('click', closeModal);
+    fill();
+    f.elements.ename.focus();
+    f.elements.ename.select();
+    f.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var emp = cur();
+      if (!emp) return;
+      var name = f.elements.ename.value.trim();
+      if (!name) { $('#err', el).textContent = 'Имя не может быть пустым.'; return; }
+      var points = [];
+      if (f.elements['p-wb'].checked) points.push('wb');
+      if (f.elements['p-ozon'].checked) points.push('ozon');
+      if (!points.length) { $('#err', el).textContent = 'Выберите хотя бы один пункт.'; return; }
+      emp.name = name;
+      emp.points = points;
       closeModal(); commit();
     });
   }
@@ -1144,6 +1257,99 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     refresh();
   }
 
+  /* ---------- Тема ---------- */
+  var LS_THEME = 'pvz-theme';
+  function setThemeBtn(b, dark) {
+    if (!b) return;
+    var k = b.querySelector('.knob');
+    if (k) k.textContent = dark ? '☀️' : '🌙';
+    b.title = dark ? 'Светлая тема' : 'Тёмная тема';
+  }
+  function applyTheme() {
+    var dark = false;
+    try { dark = localStorage.getItem(LS_THEME) === 'dark'; } catch (e) {}
+    document.body.classList.toggle('dark', dark);
+    var b = document.getElementById('themeBtn');
+    if (b) setThemeBtn(b, dark);
+  }
+  function toggleTheme() {
+    var dark = !document.body.classList.contains('dark');
+    document.body.classList.toggle('dark', dark);
+    try { localStorage.setItem(LS_THEME, dark ? 'dark' : 'light'); } catch (e) {}
+    var b = document.getElementById('themeBtn');
+    if (b) setThemeBtn(b, dark);
+  }
+
+  /* ---------- Код доступа к настройкам: 4 цифры, хранится только на этом устройстве ---------- */
+  function getPinHash() { try { return localStorage.getItem(LS_PIN) || ''; } catch (e) { return ''; } }
+  function setPinHash(h) { try { localStorage.setItem(LS_PIN, h); } catch (e) {} }
+  function clearPinHash() { try { localStorage.removeItem(LS_PIN); } catch (e) {} }
+  function pinDigest(code) {
+    var payload = 'pvz-pin:' + code;
+    if (window.crypto && crypto.subtle && crypto.subtle.digest && window.TextEncoder) {
+      return crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload)).then(function (buf) {
+        var hex = '';
+        Array.from(new Uint8Array(buf)).forEach(function (b) { hex += (b < 16 ? '0' : '') + b.toString(16); });
+        return 's256:' + hex;
+      });
+    }
+    var h = 5381;
+    for (var i = 0; i < payload.length; i++) h = (((h << 5) + h) + payload.charCodeAt(i)) >>> 0;
+    return Promise.resolve('h' + h.toString(16));
+  }
+  function dlgPinGate() {
+    var setup = !getPinHash();
+    var boxesHtml = '';
+    for (var i = 0; i < 4; i++) boxesHtml += '<input class="pin-in" maxlength="1" inputmode="numeric" autocomplete="off" aria-label="Цифра кода ' + (i + 1) + '">';
+    var el = openModal('Код доступа',
+      '<p class="hint">' + (setup
+        ? 'Меню настроек с токеном защищено 4-значным кодом. Придумайте код и введите цифры в окошки — он будет спрашиваться при открытии настроек на этом устройстве.'
+        : 'Введите 4-значный код, чтобы открыть настройки с токеном.') + '</p>' +
+      '<div class="pin-row">' + boxesHtml + '</div>' +
+      '<div id="err" class="errmsg"></div>' +
+      '<div class="actions"><button type="button" class="btn gray" id="pinReset">Забыли код? Сбросить на этом устройстве</button></div>');
+    var boxes = Array.prototype.slice.call(el.querySelectorAll('.pin-in'));
+    var err = $('#err', el);
+    function code() { return boxes.map(function (b) { return b.value; }).join(''); }
+    function submit() {
+      var c = code();
+      if (c.length < 4) return;
+      pinDigest(c).then(function (h) {
+        if (setup) { setPinHash(h); dlgSettings(); return; }
+        if (h === getPinHash()) { dlgSettings(); return; }
+        err.textContent = 'Неверный код. Попробуйте ещё раз.';
+        boxes.forEach(function (b) { b.value = ''; });
+        boxes[0].focus();
+      });
+    }
+    boxes.forEach(function (box, i) {
+      box.addEventListener('input', function () {
+        var d = box.value.replace(/\D/g, '');
+        box.value = d ? d.slice(-1) : '';
+        if (box.value && i < 3) boxes[i + 1].focus();
+        if (i === 3 && box.value) submit();
+      });
+      box.addEventListener('keydown', function (e) {
+        if (e.key === 'Backspace' && !box.value && i > 0) boxes[i - 1].focus();
+      });
+      box.addEventListener('focus', function () { box.select(); });
+      box.addEventListener('paste', function (e) {
+        e.preventDefault();
+        var t = (((e.clipboardData || window.clipboardData) || {}).getData('text') || '').replace(/\D/g, '').slice(0, 4);
+        t.split('').forEach(function (ch, j) { boxes[j].value = ch; });
+        if (t.length === 4) submit();
+        else if (t.length) boxes[Math.min(3, t.length)].focus();
+      });
+    });
+    boxes[0].focus();
+    var armed = false, resetBtn = $('#pinReset', el);
+    resetBtn.addEventListener('click', function () {
+      if (!armed) { armed = true; resetBtn.textContent = 'Точно сбросить код на этом устройстве?'; return; }
+      clearPinHash();
+      dlgPinGate();
+    });
+  }
+
   function dlgSettings() {
     var st = connected() ? '<p class="hint" style="color:#047857;font-weight:600">✅ Подключено: ' + esc(cfg.owner) + '/' + esc(cfg.repo) + '</p>' : '';
     var el = openModal('Хранилище данных',
@@ -1240,12 +1446,14 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     var act = t.getAttribute('data-act'), id = t.getAttribute('data-id');
     switch (act) {
       case 'edit-name': view.editingName = true; renderGreeting(); break;
-      case 'settings': dlgSettings(); break;
+      case 'theme': toggleTheme(); break;
+      case 'settings': dlgPinGate(); break;
       case 'toggle': view.expanded = view.expanded === id ? null : id; render(); break;
       case 'prev': view.month = shiftMonth(view.month, -1); render(); break;
       case 'next': view.month = shiftMonth(view.month, 1); render(); break;
       case 'add-emp': dlgAddEmployee(); break;
       case 'del-emp': dlgDeleteEmployee(); break;
+      case 'edit-emp': dlgEditEmployee(); break;
       case 'add-shift': dlgAddShift(); break;
       case 'open-day': dlgDay(id, t.getAttribute('data-date'), t.getAttribute('data-point')); break;
       case 'edit-point-pay':
@@ -1300,6 +1508,7 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
   $('#snow').innerHTML = snow;
 
   render();
+  applyTheme();
   initialLoad();
 })();
 </script>
