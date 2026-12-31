@@ -816,10 +816,15 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       '<tfoot><tr><td class="sticky-col">Итого</td>' + '<td></td>'.repeat(days) + '<td class="r" style="white-space:nowrap">' + (totalMin ? fmtDur(totalMin) : '—') + '</td><td class="r num" style="color:#047857;white-space:nowrap">' + money(totalSal) + '</td></tr></tfoot></table></div>'
       : '<div class="empty"><div class="big">👥</div><p>В этом пункте пока нет сотрудников.</p><p style="font-size:14px">Нажмите «Добавить сотрудника» ниже.</p></div>';
 
+    var empTotals = {};
+    rows.forEach(function (r) { empTotals[r.e.id] = (empTotals[r.e.id] || 0) + r.salary; });
+    var empCards = data.employees.map(function (e) {
+      return '<div class="card"><small>' + esc(e.name) + '</small><b class="green num">' + money(empTotals[e.id] || 0) + '</b></div>';
+    }).join('');
     var noEmp = data.employees.length === 0 ? ' disabled' : '';
     $('#main').innerHTML =
       '<div class="cards">' +
-        '<div class="card"><small>К выплате за месяц</small><b class="green num">' + money(totalSal) + '</b></div>' +
+        empCards +
         '<div class="card"><small>Отработано</small><b>' + (totalMin ? fmtDur(totalMin) : '—') + '</b></div>' +
         '<div class="card"><small>Смен записано</small><b>' + totalShifts + '</b></div>' +
       '</div>' +
