@@ -50,6 +50,14 @@
       "points": [
         "ozon"
       ]
+    },
+    {
+      "id": "mycyryucgloaad",
+      "name": "Лера",
+      "points": [
+        "wb",
+        "ozon"
+      ]
     }
   ],
   "shifts": [
@@ -504,5 +512,5 @@
       "basePay": 2000
     }
   ],
-  "updatedAt": "2027-01-01T12:22:36.688Z"
+  "updatedAt": "2027-01-01T12:23:35.460Z"
 }
