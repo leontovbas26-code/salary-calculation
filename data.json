@@ -546,7 +546,16 @@
       "end": "21:00",
       "point": "ozon",
       "basePay": 1500
+    },
+    {
+      "id": "mycyvax8ac3sfc",
+      "employeeId": "mycyryucgloaad",
+      "date": "2026-12-23",
+      "start": "16:00",
+      "end": "21:00",
+      "point": "wb",
+      "basePay": 2000
     }
   ],
-  "updatedAt": "2027-01-01T12:24:50.239Z"
+  "updatedAt": "2027-01-01T12:26:11.084Z"
 }
