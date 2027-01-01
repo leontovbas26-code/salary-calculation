@@ -820,7 +820,11 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
     return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', weekday: 'long' });
   }
 
+  var suppressGridRestore = false;
   function render() {
+    var oldGrid = $('.grid-scroll');
+    var oldScrollLeft = (oldGrid && !suppressGridRestore) ? (oldGrid.scrollLeft || 0) : 0;
+    suppressGridRestore = false;
     renderGreeting();
     $('#filter').value = view.filter;
     var rows = computeRows();
@@ -921,6 +925,10 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
         '<button class="btn amber" data-act="edit-emp"' + noEmp + '>Изменить сотрудника</button>' +
       '</div>';
     renderSync();
+    if (oldScrollLeft) {
+      var newGrid = $('.grid-scroll');
+      if (newGrid) newGrid.scrollLeft = oldScrollLeft;
+    }
   }
 
   function commit() { markChanged(); render(); }
@@ -1565,8 +1573,8 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       case 'theme': toggleTheme(); break;
       case 'settings': dlgPinGate(); break;
       case 'toggle': view.expanded = view.expanded === id ? null : id; render(); break;
-      case 'prev': view.month = shiftMonth(view.month, -1); render(); break;
-      case 'next': view.month = shiftMonth(view.month, 1); render(); break;
+      case 'prev': view.month = shiftMonth(view.month, -1); suppressGridRestore = true; render(); break;
+      case 'next': view.month = shiftMonth(view.month, 1); suppressGridRestore = true; render(); break;
       case 'add-emp': dlgAddEmployee(); break;
       case 'del-emp': dlgDeleteEmployee(); break;
       case 'edit-emp': dlgEditEmployee(); break;
