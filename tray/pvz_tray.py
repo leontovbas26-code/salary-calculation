@@ -331,6 +331,48 @@ def point_base_pay(data, point):
         return POINT_INFO[point]['default_pay']
 
 
+def _interval_hm(start_hm, end_hm):
+    """Интервал смены в минутах [начало, конец); смена через полночь — конец +1440."""
+    s = parse_hm(start_hm)
+    e = parse_hm(end_hm)
+    if s is None or e is None:
+        return None
+    if e <= s:
+        e += 1440
+    return (s, e)
+
+
+def _intervals_overlap(a, b):
+    """Пересекаются ли интервалы; стык встык (конец = началу другого) — не пересечение."""
+    return a is not None and b is not None and a[0] < b[1] and b[0] < a[1]
+
+
+def remove_overlapping_others(data, employee_id, date_str, point, start_hm, end_hm):
+    """Удалить смены ДРУГИХ сотрудников на том же пункте в тот же день, которые
+    пересекаются по времени с новой сменой. Стык встык не считается пересечением:
+    9:00-17:30 и 17:30-21:00 спокойно живут рядом. Возвращает число удалённых."""
+    iv = _interval_hm(start_hm, end_hm)
+    if iv is None or not data.get('shifts'):
+        return 0
+    kept = []
+    removed = 0
+    for sh in data['shifts']:
+        if sh.get('employeeId') == employee_id or sh.get('date') != date_str:
+            kept.append(sh)
+            continue
+        other = find_employee(data, sh.get('employeeId'))
+        if shift_point_of(other, sh) != point:
+            kept.append(sh)
+            continue
+        if _intervals_overlap(iv, _interval_hm(sh.get('start'), sh.get('end'))):
+            removed += 1
+            continue
+        kept.append(sh)
+    if removed:
+        data['shifts'] = kept
+    return removed
+
+
 def apply_shift(data, point, employee_id, date_str, start_hm, end_hm, updated_at, slot=1):
     """Вернуть копию данных с записанной (или обновлённой) сменой.
 
@@ -348,6 +390,10 @@ def apply_shift(data, point, employee_id, date_str, start_hm, end_hm, updated_at
     pts = emp.setdefault('points', [])
     if point not in pts:
         pts.append(point)
+    shifts = data.setdefault('shifts', [])
+    # Новая запись на то же время заменяет пересекающиеся записи других сотрудников
+    # (стык встык, например 17:30 -> 17:30, не пересечение и НЕ удаляется)
+    remove_overlapping_others(data, employee_id, date_str, point, start_hm, end_hm)
     shifts = data.setdefault('shifts', [])
     existing = today_list[slot - 1] if len(today_list) >= slot else None
     if existing is not None:
@@ -882,10 +928,8 @@ class TrayApp:
 
     def show_window(self, screen=None):
         if screen is None:
-            screen = 'shift' if self.current_employee_id and self.state.get('employeeId') else 'emp'
-            if screen == 'shift' and not self._employee_list_has(self.current_employee_id):
-                # сотрудник может отсутствовать в кэше до первой загрузки — решаем после загрузки данных
-                screen = 'emp' if self.data else 'shift'
+            # при любом открытии программы сначала всегда выбор сотрудника
+            screen = 'emp'
         self.root.deiconify()
         self.root.lift()
         try:
@@ -1025,12 +1069,17 @@ class TrayApp:
         fr = tk.Frame(parent, bg=CARD_BG, highlightbackground=CARD_BORDER, highlightthickness=1, padx=14, pady=10)
         head = tk.Frame(fr)
         head.pack(fill='x')
-        self.shift_emp_label = tk.Label(head, text='', font=('Segoe UI', 17, 'bold'))
+        # Название ограничено по ширине: длинное имя переносится на 2-ю строку слева,
+        # а кнопка справа всегда помещается целиком (раньше её текст обрезался)
+        self.shift_emp_label = tk.Label(head, text='', font=('Segoe UI', 17, 'bold'),
+                                        wraplength=int(185 * _UI_SCALE), justify='left', anchor='w')
         self.shift_emp_label.pack(side='left')
         _badge = POINT_BADGE[self.point]
         tk.Label(head, text=self.info['short'], bg=_badge['bg'], fg=_badge['fg'],
                  font=('Segoe UI', 10, 'bold'), padx=8, pady=2).pack(side='left', padx=(8, 0))
-        make_button(head, 'Сменить сотрудника', lambda: self.show_frame('emp'), 'gray', size=11).pack(side='right')
+        change_btn = make_button(head, 'Сменить сотрудника', lambda: self.show_frame('emp'), 'gray', size=11)
+        change_btn.config(padx=int(10 * _UI_SCALE))
+        change_btn.pack(side='right')
 
         # Переключатель смен вверху окна: 1-я смена / вторая смена (максимум две в день)
         switcher = tk.Frame(fr, bg=GRAY_BG, padx=4, pady=4)
@@ -1563,7 +1612,8 @@ class TrayApp:
             with self._state_lock:
                 self.state['lastShownDate'] = today_str(now)
             self.save_state()
-            self.show_window('emp')
+        # при запуске окно сразу показываем (не прячем в трей) — всегда с выбора сотрудника
+        self.show_window('emp')
         self.root.mainloop()
         return 0
 
