@@ -1274,6 +1274,8 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
       $('#day-hint', el).textContent = pointsLabel(emp) + ' · ' + POINTS[pt].label + ' за 12 ч: ' + money(pointBasePay(pt));
       $('#pv-l', el).textContent = fmtDur(m) + ' · ' + kind + ' · ' + POINTS[pt].label;
       $('#pv-r', el).textContent = money(payForMinutes(emp, pt, m));
+      var addBtn2 = $('#add-btn', el);
+      if (addBtn2) addBtn2.textContent = dayShifts().length === 1 ? '＋ Добавить вторую смену' : '＋ Добавить — сразу в зарплату';
     }
     function refresh() {
       var list = dayShifts();
@@ -1287,10 +1289,10 @@ code{background:#e2e8f0;border-radius:4px;padding:1px 5px;font-size:13px}
             '<button type="button" class="mini-btn danger" data-del="' + esc(s.id) + '" title="Удалить смену">✕</button></span></li>';
         }).join('');
       }
-      var hasShift = list.length > 0;
-      addTimes.style.display = hasShift ? 'none' : '';
-      addPreview.style.display = hasShift ? 'none' : '';
-      addActions.style.display = hasShift ? 'none' : '';
+      var canAdd = list.length < 2;
+      addTimes.style.display = canAdd ? '' : 'none';
+      addPreview.style.display = canAdd ? '' : 'none';
+      addActions.style.display = canAdd ? '' : 'none';
       upd();
     }
     listEl.addEventListener('click', function (ev) {
