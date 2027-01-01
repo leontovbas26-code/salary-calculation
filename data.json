@@ -195,16 +195,7 @@
       "end": "21:00",
       "point": "wb",
       "basePay": 2000
-    },
-    {
-      "id": "mycxwfz8fbonk8",
-      "employeeId": "e1",
-      "date": "2026-12-07",
-      "start": "09:00",
-      "end": "21:00",
-      "point": "wb",
-      "basePay": 2000
     }
   ],
-  "updatedAt": "2027-01-01T11:59:04.676Z"
+  "updatedAt": "2027-01-01T11:59:06.513Z"
 }
